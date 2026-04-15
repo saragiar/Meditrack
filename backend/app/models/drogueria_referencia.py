@@ -1,0 +1,16 @@
+from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy.sql import func
+from app.db.conexion import Base
+
+class DrogueriaReferencia(Base):
+    __tablename__ = "droguerias_referencia"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    place_id = Column(String(255), unique=True, nullable=False, index=True)
+    nombre = Column(String(150), nullable=False)
+    direccion = Column(String(255), nullable=False)
+    telefono = Column(String(20), nullable=True)
+    latitud = Column(String(20), nullable=True)
+    longitud = Column(String(20), nullable=True)
+    fuente = Column(String(20), default="openstreetmap")
+    fecha_creacion = Column(DateTime(timezone=True), server_default=func.now())
