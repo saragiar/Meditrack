@@ -16,5 +16,5 @@ pandas==2.2.3
 numpy==2.2.1
 scikit-learn==1.6.1
 python-multipart==0.0.20
-httpx==0.25.1          # Para llamadas HTTP a OpenStreetMap
-redis==5.0.1           # Para caché de coordenadas
+httpx==0.25.1
+redis==5.0.1

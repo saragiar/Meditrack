@@ -23,7 +23,8 @@ class InventarioRespuesta(BaseModel):
         from_attributes = True
 
 class InventarioSincronizar(BaseModel):
-    place_id: str
+    place_id: Optional[str] = None
+    drogueria_id: Optional[int] = None
     medicamento_id: int
     cantidad: int
     precio: Optional[float] = None

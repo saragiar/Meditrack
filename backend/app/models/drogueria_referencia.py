@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, DateTime
 from sqlalchemy.sql import func
+from geoalchemy2 import Geometry
 from app.db.conexion import Base
 
 class DrogueriaReferencia(Base):
@@ -12,5 +13,6 @@ class DrogueriaReferencia(Base):
     telefono = Column(String(20), nullable=True)
     latitud = Column(String(20), nullable=True)
     longitud = Column(String(20), nullable=True)
+    ubicacion = Column(Geometry("POINT", srid=4326), nullable=True)
     fuente = Column(String(20), default="openstreetmap")
     fecha_creacion = Column(DateTime(timezone=True), server_default=func.now())

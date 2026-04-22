@@ -3,11 +3,12 @@ from typing import Optional, List
 
 class SolicitudBusqueda(BaseModel):
     consulta: str
+    ciudad: Optional[str] = None
     latitud: Optional[float] = None
     longitud: Optional[float] = None
     ubicacion_texto: Optional[str] = None
     distancia_maxima_km: float = 5.0
-    ordenar_por: Optional[str] = "distancia"  # "distancia", "precio", "balanceado"
+    ordenar_por: Optional[str] = "balanceado"  # distancia, precio, disponibilidad, balanceado
 
 class ResultadoDrogueria(BaseModel):
     id: Optional[int] = None
@@ -29,7 +30,7 @@ class ResultadoDrogueria(BaseModel):
     laboratorio: Optional[str] = None
     requiere_receta: Optional[bool] = None
     fuente: Optional[str] = None
-    puntaje: Optional[float] = None  # Para recomendaciones
+    puntaje: Optional[float] = None
 
 class RespuestaBusqueda(BaseModel):
     consulta: str

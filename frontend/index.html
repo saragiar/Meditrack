@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MediTrack MVP</title>
+    <link rel="stylesheet" href="./static/styles.css" />
+  </head>
+  <body>
+    <main>
+      <section id="accessStep" class="auth-screen">
+        <div class="auth-content">
+          <p class="brand">MediTrack</p>
+          <h1>Tu medicamento, mas cerca</h1>
+          <p class="lead">Consulta disponibilidad, precios y droguerias cercanas en un solo lugar.</p>
+          <div class="form-card action-card">
+            <button id="showLoginButton" type="button">Iniciar sesion</button>
+            <button id="showRegisterButton" class="secondary" type="button">Registrarse</button>
+            <button id="guestButton" class="link-button" type="button">Entrar como invitado</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="loginStep" class="auth-screen hidden">
+        <div class="auth-content">
+          <p class="brand">MediTrack</p>
+          <h1>Iniciar sesion</h1>
+          <form id="loginForm" class="form-card">
+            <label for="loginEmail">Correo electronico</label>
+            <input id="loginEmail" type="email" placeholder="admin@meditrack.com" required />
+            <label for="loginPassword">Contrasena</label>
+            <input id="loginPassword" type="password" placeholder="Tu contrasena" required />
+            <button type="submit">Entrar</button>
+            <button id="backFromLoginButton" class="link-button" type="button">Volver</button>
+            <p id="loginMessage" class="form-message"></p>
+          </form>
+        </div>
+      </section>
+
+      <section id="registerStep" class="auth-screen hidden">
+        <div class="auth-content">
+          <p class="brand">MediTrack</p>
+          <h1>Crear cuenta</h1>
+          <form id="registerForm" class="form-card">
+            <label for="registerName">Nombre completo</label>
+            <input id="registerName" placeholder="Tu nombre" required />
+            <label for="registerEmail">Correo electronico</label>
+            <input id="registerEmail" type="email" placeholder="usuario@correo.com" required />
+            <label for="registerPassword">Contrasena</label>
+            <input id="registerPassword" type="password" placeholder="Minimo 6 caracteres" required />
+            <button type="submit">Registrarme</button>
+            <button id="backFromRegisterButton" class="link-button" type="button">Volver</button>
+            <p id="registerMessage" class="form-message"></p>
+          </form>
+        </div>
+      </section>
+
+      <section id="welcomeStep" class="auth-screen hidden">
+        <div class="auth-content">
+          <p class="brand">MediTrack</p>
+          <h1>Bienvenido a MediTrack</h1>
+          <p class="lead">Selecciona la ciudad donde quieres buscar medicamentos.</p>
+          <div class="form-card">
+            <label for="startCitySelect">Ciudad de busqueda</label>
+            <select id="startCitySelect"></select>
+            <button id="continueToLocationButton" type="button">Continuar</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="locationStep" class="auth-screen hidden">
+        <div class="auth-content">
+          <p class="brand">MediTrack</p>
+          <h1>Quieres usar tu ubicacion exacta?</h1>
+          <p id="selectedCityText" class="lead">Usaremos la ciudad seleccionada como centro de busqueda.</p>
+          <div class="form-card action-card">
+            <button id="allowExactLocationButton" type="button">Si, usar mi ubicacion exacta</button>
+            <button id="skipExactLocationButton" class="secondary" type="button">No, buscar por ciudad</button>
+            <p id="startLocationMessage" class="form-message"></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="appStep" class="app-screen hidden">
+        <header class="topbar">
+          <form id="searchForm" class="search-bar">
+            <input id="medicineInput" placeholder="Buscar medicamento..." autocomplete="off" />
+            <select id="sortSelect" class="sr-only" aria-label="Ordenar resultados">
+              <option value="balanceado">Mejor opcion</option>
+              <option value="distancia">Mas cercana</option>
+              <option value="precio">Menor precio</option>
+              <option value="disponibilidad">Disponibilidad</option>
+            </select>
+            <button id="searchButton" type="submit" aria-label="Buscar">&#128269;</button>
+          </form>
+
+          <button id="cityModeButton" class="city-chip" type="button">
+            <span aria-hidden="true">&#128205;</span>
+            <strong id="topCityName">Medellin</strong>
+          </button>
+
+          <select id="citySelect" class="city-select" aria-label="Cambiar ciudad"></select>
+
+          <button class="user-chip" type="button">
+            <span aria-hidden="true">&#128100;</span>
+            <span>
+              <strong>Bienvenido</strong>
+              <small>Iniciar sesion</small>
+            </span>
+          </button>
+
+          <button id="exactModeButton" class="sr-only" type="button">Ubicacion exacta</button>
+          <p id="locationMessage" class="sr-only"></p>
+        </header>
+
+        <section class="app-content">
+          <div class="map-panel">
+            <iframe id="mapFrame" title="Mapa de Google" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            <span id="userMarker" class="user-marker">Centro</span>
+            <div id="mapMarkers"></div>
+          </div>
+
+          <section class="result-summary">
+            <div>
+              <p class="eyebrow">Resultados</p>
+              <h2>Droguerias cercanas</h2>
+            </div>
+            <p id="resultMessage">Busca un medicamento para ver resultados.</p>
+          </section>
+
+          <section id="results" class="results-grid"></section>
+        </section>
+      </section>
+    </main>
+
+    <script src="./static/app.js"></script>
+  </body>
+</html>
