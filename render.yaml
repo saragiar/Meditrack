@@ -1,0 +1,35 @@
+databases:
+  - name: meditrack-db
+    databaseName: meditrack
+    user: meditrack
+
+services:
+  - type: web
+    name: meditrack-app
+    env: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python crear_tablas.py && uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: meditrack-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "false"
+      - key: HABILITAR_DOCS
+        value: "false"
+      - key: PROVEEDOR_GEOCODIFICACION
+        value: "openstreetmap"
+      - key: CIUDAD_PREDETERMINADA
+        value: "medellin"
+      - key: MOSTRAR_SELECTOR_CIUDAD
+        value: "true"
+      - key: RADIO_BUSQUEDA_KM
+        value: "10"
+      - key: MAX_RESULTADOS_BUSQUEDA
+        value: "10"
+      - key: SERVIR_FRONTEND
+        value: "true"

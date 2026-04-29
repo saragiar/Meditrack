@@ -1,7 +1,92 @@
+from math import asin, cos, radians, sin, sqrt
+
 from sqlalchemy.orm import Session
 from sqlalchemy import and_
 from app.models.inventario import Inventario
 from app.models.movimiento_inventario import MovimientoInventario, TipoMovimiento
+from app.models.drogueria_referencia import DrogueriaReferencia
+from app.models.medicamento import Medicamento
+from app.services.ciudades import obtener_ciudad
+
+
+MEDICAMENTOS_DEMO = [
+    {
+        "nombre_comercial": "Acetaminofen 500mg",
+        "nombre_generico": "Acetaminofen",
+        "principio_activo": "Acetaminofen",
+        "concentracion": "500 mg",
+        "forma_farmaceutica": "Tableta",
+        "laboratorio": "MK",
+    },
+    {
+        "nombre_comercial": "Ibuprofeno 400mg",
+        "nombre_generico": "Ibuprofeno",
+        "principio_activo": "Ibuprofeno",
+        "concentracion": "400 mg",
+        "forma_farmaceutica": "Tableta",
+        "laboratorio": "Genfar",
+    },
+    {
+        "nombre_comercial": "Loratadina 10mg",
+        "nombre_generico": "Loratadina",
+        "principio_activo": "Loratadina",
+        "concentracion": "10 mg",
+        "forma_farmaceutica": "Tableta",
+        "laboratorio": "MK",
+    },
+    {
+        "nombre_comercial": "Omeprazol 20mg",
+        "nombre_generico": "Omeprazol",
+        "principio_activo": "Omeprazol",
+        "concentracion": "20 mg",
+        "forma_farmaceutica": "Capsula",
+        "laboratorio": "Genfar",
+    },
+    {
+        "nombre_comercial": "Naproxeno 250mg",
+        "nombre_generico": "Naproxeno",
+        "principio_activo": "Naproxeno",
+        "concentracion": "250 mg",
+        "forma_farmaceutica": "Tableta",
+        "laboratorio": "MK",
+    },
+]
+
+
+def _distancia_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    radio = 6371
+    lat1_rad = radians(lat1)
+    lat2_rad = radians(lat2)
+    delta_lat = radians(lat2 - lat1)
+    delta_lon = radians(lon2 - lon1)
+    a = sin(delta_lat / 2) ** 2 + cos(lat1_rad) * cos(lat2_rad) * sin(delta_lon / 2) ** 2
+    c = 2 * asin(sqrt(a))
+    return radio * c
+
+
+def _asegurar_medicamentos_demo(db: Session):
+    existentes = db.query(Medicamento).all()
+    existentes_por_generico = {med.nombre_generico.lower(): med for med in existentes if med.nombre_generico}
+    medicamentos_demo = []
+    hubo_cambios = False
+
+    for medicamento_demo in MEDICAMENTOS_DEMO:
+        clave = medicamento_demo["nombre_generico"].lower()
+        if clave in existentes_por_generico:
+            medicamentos_demo.append(existentes_por_generico[clave])
+            continue
+
+        nuevo = Medicamento(**medicamento_demo)
+        db.add(nuevo)
+        db.flush()
+        existentes_por_generico[clave] = nuevo
+        medicamentos_demo.append(nuevo)
+        hubo_cambios = True
+
+    if hubo_cambios:
+        db.commit()
+
+    return medicamentos_demo
 
 def obtener_inventario(db: Session, drogueria_id: int = None, medicamento_id: int = None):
     query = db.query(Inventario)
@@ -93,3 +178,76 @@ def obtener_inventario_disponible(db: Session, medicamento_ids: list):
         Inventario.esta_disponible == True,
         Inventario.cantidad_stock > 0
     ).all()
+
+
+def sembrar_inventario_demo_ciudad(db: Session, ciudad_slug: str, usuario_id: int = None):
+    ciudad = obtener_ciudad(ciudad_slug)
+    if not ciudad:
+        return {"creados": 0, "actualizados": 0, "medicamentos": 0, "droguerias": 0}
+
+    medicamentos = _asegurar_medicamentos_demo(db)
+    medicamentos_base = medicamentos[:5]
+    droguerias = db.query(DrogueriaReferencia).all()
+    droguerias_ciudad = []
+
+    for drogueria in droguerias:
+        try:
+            latitud = float(drogueria.latitud) if drogueria.latitud is not None else None
+            longitud = float(drogueria.longitud) if drogueria.longitud is not None else None
+        except (TypeError, ValueError):
+            latitud = None
+            longitud = None
+
+        if latitud is None or longitud is None:
+            continue
+
+        distancia = _distancia_km(float(ciudad["latitud"]), float(ciudad["longitud"]), latitud, longitud)
+        if distancia <= float(ciudad.get("radio_busqueda_km") or 10) + 6:
+            droguerias_ciudad.append((drogueria, distancia))
+
+    droguerias_ciudad.sort(key=lambda item: item[1])
+    droguerias_seleccionadas = [drogueria for drogueria, _ in droguerias_ciudad]
+
+    if not droguerias_seleccionadas or not medicamentos_base:
+        return {"creados": 0, "actualizados": 0, "medicamentos": len(medicamentos_base), "droguerias": len(droguerias_seleccionadas)}
+
+    creados = 0
+    actualizados = 0
+
+    for indice_drogueria, drogueria in enumerate(droguerias_seleccionadas):
+        for indice_medicamento, medicamento in enumerate(medicamentos_base):
+            inventario_existente = obtener_inventario_por_drogueria_medicamento(db, drogueria.id, medicamento.id)
+            inventario = inventario_existente or obtener_o_crear_inventario(db, drogueria.id, medicamento.id)
+            cantidad = 18 + (indice_drogueria * 6) + (indice_medicamento * 4)
+            precio = 6500 + (indice_medicamento * 1800) + (indice_drogueria * 350)
+            lote = f"DEMO-{ciudad_slug.upper()}-{indice_drogueria + 1}{indice_medicamento + 1}"
+            debe_sembrarse = (
+                inventario_existente is None
+                or inventario.cantidad_stock is None
+                or inventario.cantidad_stock <= 0
+                or inventario.precio is None
+                or not inventario.lote
+            )
+
+            if debe_sembrarse:
+                actualizar_stock(
+                    db,
+                    inventario.id,
+                    cantidad,
+                    precio,
+                    lote,
+                    None,
+                    f"Sembrado demo {ciudad['nombre']}",
+                    usuario_id,
+                )
+                if inventario_existente:
+                    actualizados += 1
+                else:
+                    creados += 1
+
+    return {
+        "creados": creados,
+        "actualizados": actualizados,
+        "medicamentos": len(medicamentos_base),
+        "droguerias": len(droguerias_seleccionadas),
+    }

@@ -21,6 +21,7 @@ class Configuracion(BaseSettings):
     MOSTRAR_SELECTOR_CIUDAD: bool = True
     RADIO_BUSQUEDA_KM: int = 10
     MAX_RESULTADOS_BUSQUEDA: int = 10
+    SERVIR_FRONTEND: bool = True
     
     model_config = ConfigDict(env_file=".env", env_file_encoding="utf-8")
 

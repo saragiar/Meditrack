@@ -19,6 +19,10 @@ try:
     with motor.connect() as conexion:
         conexion.execute(text(
             "ALTER TABLE droguerias_referencia "
+            "ADD COLUMN IF NOT EXISTS nombre_mostrar VARCHAR(255)"
+        ))
+        conexion.execute(text(
+            "ALTER TABLE droguerias_referencia "
             "ADD COLUMN IF NOT EXISTS ubicacion geometry(Point, 4326)"
         ))
         conexion.execute(text(

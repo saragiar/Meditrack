@@ -32,11 +32,28 @@ Y abrir:
 http://127.0.0.1:3000
 ```
 
+## Produccion
+
+En produccion el frontend ya no necesita servidor aparte.
+
+Ahora el backend FastAPI puede servir:
+
+- `index.html`
+- `static/styles.css`
+- `static/app.js`
+
+Cuando el frontend se sirve desde el mismo backend:
+
+- usa automaticamente `window.location.origin` como API
+- no depende de `127.0.0.1:8000`
+
+Eso deja una sola URL publica para la aplicacion.
+
 ## Flujo del MVP
 
 - Bienvenida inicial.
 - Selector de ciudad.
 - Opcion de ubicacion exacta.
 - Busqueda de medicamentos con o sin tildes, mayusculas o minusculas.
-- Mapa con OpenStreetMap.
+- Mapa con Google embebido.
 - Tres droguerias cercanas con distancia, precio, stock y disponibilidad.

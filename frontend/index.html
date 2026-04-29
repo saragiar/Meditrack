@@ -25,11 +25,11 @@
         <div class="auth-content">
           <p class="brand">MediTrack</p>
           <h1>Iniciar sesion</h1>
-          <form id="loginForm" class="form-card">
+          <form id="loginForm" class="form-card" autocomplete="off">
             <label for="loginEmail">Correo electronico</label>
-            <input id="loginEmail" type="email" placeholder="admin@meditrack.com" required />
+            <input id="loginEmail" type="email" name="meditrack_login_email" placeholder="Correo electronico" autocomplete="off" required />
             <label for="loginPassword">Contrasena</label>
-            <input id="loginPassword" type="password" placeholder="Tu contrasena" required />
+            <input id="loginPassword" type="password" name="meditrack_login_password" placeholder="Contrasena" autocomplete="new-password" required />
             <button type="submit">Entrar</button>
             <button id="backFromLoginButton" class="link-button" type="button">Volver</button>
             <p id="loginMessage" class="form-message"></p>
@@ -41,13 +41,13 @@
         <div class="auth-content">
           <p class="brand">MediTrack</p>
           <h1>Crear cuenta</h1>
-          <form id="registerForm" class="form-card">
+          <form id="registerForm" class="form-card" autocomplete="off">
             <label for="registerName">Nombre completo</label>
-            <input id="registerName" placeholder="Tu nombre" required />
+            <input id="registerName" name="meditrack_register_name" placeholder="Tu nombre" autocomplete="off" required />
             <label for="registerEmail">Correo electronico</label>
-            <input id="registerEmail" type="email" placeholder="usuario@correo.com" required />
+            <input id="registerEmail" type="email" name="meditrack_register_email" placeholder="Correo electronico" autocomplete="off" required />
             <label for="registerPassword">Contrasena</label>
-            <input id="registerPassword" type="password" placeholder="Minimo 6 caracteres" required />
+            <input id="registerPassword" type="password" name="meditrack_register_password" placeholder="Minimo 6 caracteres" autocomplete="new-password" required />
             <button type="submit">Registrarme</button>
             <button id="backFromRegisterButton" class="link-button" type="button">Volver</button>
             <p id="registerMessage" class="form-message"></p>
@@ -55,28 +55,23 @@
         </div>
       </section>
 
-      <section id="welcomeStep" class="auth-screen hidden">
-        <div class="auth-content">
-          <p class="brand">MediTrack</p>
-          <h1>Bienvenido a MediTrack</h1>
-          <p class="lead">Selecciona la ciudad donde quieres buscar medicamentos.</p>
-          <div class="form-card">
-            <label for="startCitySelect">Ciudad de busqueda</label>
-            <select id="startCitySelect"></select>
-            <button id="continueToLocationButton" type="button">Continuar</button>
-          </div>
-        </div>
-      </section>
-
-      <section id="locationStep" class="auth-screen hidden">
-        <div class="auth-content">
-          <p class="brand">MediTrack</p>
-          <h1>Quieres usar tu ubicacion exacta?</h1>
-          <p id="selectedCityText" class="lead">Usaremos la ciudad seleccionada como centro de busqueda.</p>
-          <div class="form-card action-card">
-            <button id="allowExactLocationButton" type="button">Si, usar mi ubicacion exacta</button>
-            <button id="skipExactLocationButton" class="secondary" type="button">No, buscar por ciudad</button>
-            <p id="startLocationMessage" class="form-message"></p>
+      <section id="welcomeStep" class="auth-screen city-screen hidden">
+        <div class="auth-content city-modal-wrap">
+          <div class="city-modal">
+            <div class="city-modal-head">
+              <p class="brand">MediTrack</p>
+              <h1>Elige tu ciudad</h1>
+            </div>
+            <div class="city-modal-body">
+              <label for="startCitySelect">Ciudades</label>
+              <select id="startCitySelect"></select>
+              <div class="city-modal-actions">
+                <button id="continueToLocationButton" type="button">Confirmar ciudad</button>
+                <button id="allowExactLocationButton" class="secondary" type="button">Usar ubicacion exacta</button>
+              </div>
+              <p id="startLocationMessage" class="form-message">Puedes elegir una ciudad o permitir tu ubicacion para ver droguerias cercanas.</p>
+              <button id="backFromWelcomeButton" class="link-button" type="button">Volver</button>
+            </div>
           </div>
         </div>
       </section>
@@ -101,14 +96,6 @@
 
           <select id="citySelect" class="city-select" aria-label="Cambiar ciudad"></select>
 
-          <button class="user-chip" type="button">
-            <span aria-hidden="true">&#128100;</span>
-            <span>
-              <strong>Bienvenido</strong>
-              <small>Iniciar sesion</small>
-            </span>
-          </button>
-
           <button id="exactModeButton" class="sr-only" type="button">Ubicacion exacta</button>
           <p id="locationMessage" class="sr-only"></p>
         </header>
@@ -123,12 +110,166 @@
           <section class="result-summary">
             <div>
               <p class="eyebrow">Resultados</p>
-              <h2>Droguerias cercanas</h2>
+              <h2 id="resultTitle">Hasta 3 droguerias recomendadas</h2>
             </div>
             <p id="resultMessage">Busca un medicamento para ver resultados.</p>
           </section>
 
           <section id="results" class="results-grid"></section>
+        </section>
+      </section>
+
+      <section id="adminStep" class="admin-screen hidden">
+        <header class="admin-header">
+          <div class="admin-header-copy">
+            <p class="brand dark">MediTrack</p>
+            <h1>Administrador</h1>
+            <p class="admin-subtitle">Gestiona medicamentos, droguerias, inventario y alertas desde un panel mas claro y facil de recorrer.</p>
+          </div>
+          <button id="adminLogoutButton" class="secondary" type="button">Salir</button>
+        </header>
+
+        <section class="admin-content">
+          <section class="admin-metrics" id="adminMetrics">
+            <article class="admin-metric-card"><span>Total items</span><strong id="metricItems">--</strong></article>
+            <article class="admin-metric-card"><span>Disponibles</span><strong id="metricAvailable">--</strong></article>
+            <article class="admin-metric-card"><span>Valor inventario</span><strong id="metricValue">--</strong></article>
+          </section>
+
+          <section class="admin-grid">
+            <form id="medicineAdminForm" class="admin-card admin-card-form">
+              <div class="admin-card-intro">
+                <h2>Registrar medicamento</h2>
+                <p class="admin-card-copy">Crea la ficha base del medicamento para luego usarla en inventario y recomendaciones.</p>
+              </div>
+              <div class="admin-form-grid">
+                <div class="admin-field admin-field--span-2">
+                  <label for="adminNombreComercial">Nombre comercial</label>
+                  <input id="adminNombreComercial" placeholder="Acetaminofen 500mg" required />
+                </div>
+                <div class="admin-field">
+                  <label for="adminNombreGenerico">Nombre generico</label>
+                  <input id="adminNombreGenerico" placeholder="Acetaminofen" required />
+                </div>
+                <div class="admin-field">
+                  <label for="adminPrincipioActivo">Principio activo</label>
+                  <input id="adminPrincipioActivo" placeholder="Acetaminofen" />
+                </div>
+                <div class="admin-field">
+                  <label for="adminConcentracion">Concentracion</label>
+                  <input id="adminConcentracion" placeholder="500 mg" />
+                </div>
+                <div class="admin-field">
+                  <label for="adminForma">Forma farmaceutica</label>
+                  <input id="adminForma" placeholder="Tableta" />
+                </div>
+                <div class="admin-field admin-field--span-2">
+                  <label for="adminLaboratorio">Laboratorio</label>
+                  <input id="adminLaboratorio" placeholder="Genfar" />
+                </div>
+              </div>
+              <div class="admin-form-actions">
+                <button type="submit">Guardar medicamento</button>
+                <p id="medicineAdminMessage" class="form-message"></p>
+              </div>
+            </form>
+
+            <form id="inventoryAdminForm" class="admin-card admin-card-form">
+              <div class="admin-card-head">
+                <div class="admin-card-intro">
+                  <h2 id="inventoryFormTitle">Actualizar inventario</h2>
+                  <p class="admin-card-copy">Selecciona primero la ciudad y luego la sede para evitar errores al cargar stock.</p>
+                </div>
+                <button id="resetInventoryFormButton" class="secondary" type="button">Nuevo registro</button>
+              </div>
+              <p id="inventorySelectionHelp" class="form-message">Selecciona una drogueria y un medicamento, o toca un item del inventario para editarlo.</p>
+              <div class="admin-form-grid">
+                <div class="admin-field">
+                  <label for="adminStoreCitySelect">Ciudad</label>
+                  <select id="adminStoreCitySelect">
+                    <option value="">Selecciona una ciudad</option>
+                  </select>
+                </div>
+                <div class="admin-field">
+                  <label for="adminDrogueriaId">Drogueria</label>
+                  <select id="adminDrogueriaId" required>
+                    <option value="">Selecciona una drogueria</option>
+                  </select>
+                </div>
+                <div class="admin-field admin-field--span-2">
+                  <label for="adminMedicamentoId">Medicamento</label>
+                  <select id="adminMedicamentoId" required>
+                    <option value="">Selecciona un medicamento</option>
+                  </select>
+                </div>
+                <div class="admin-field">
+                  <label for="adminCantidad">Cantidad</label>
+                  <input id="adminCantidad" type="number" min="0" placeholder="50" required />
+                </div>
+                <div class="admin-field">
+                  <label for="adminPrecio">Precio</label>
+                  <input id="adminPrecio" type="number" min="0" step="0.01" placeholder="8500" />
+                </div>
+                <div class="admin-field admin-field--span-2">
+                  <label for="adminLote">Lote</label>
+                  <input id="adminLote" placeholder="L-001" />
+                </div>
+              </div>
+              <div class="admin-form-actions">
+                <button type="submit">Sincronizar inventario</button>
+                <p id="inventoryAdminMessage" class="form-message"></p>
+              </div>
+            </form>
+
+            <section class="admin-card">
+              <div class="admin-card-head">
+                <div class="admin-card-intro">
+                  <h2 id="adminMedicineTitle">Medicamentos</h2>
+                  <p class="admin-card-copy">Filtra, revisa y usa los medicamentos mas rapido en el formulario de inventario.</p>
+                </div>
+                <button id="refreshAdminButton" class="secondary" type="button">Actualizar</button>
+              </div>
+              <input id="adminMedicineFilter" type="search" placeholder="Filtrar medicamentos" />
+              <div id="adminMedicineList" class="admin-list"></div>
+            </section>
+
+            <section class="admin-card admin-span-2">
+              <div class="admin-card-head admin-card-head--stacked">
+                <div class="admin-card-intro">
+                  <h2 id="adminStoreTitle">Droguerias disponibles</h2>
+                  <p class="admin-card-copy">Sincroniza por ciudad, corrige nombres visibles y deja solo sedes utiles para inventario y consulta.</p>
+                </div>
+                <div class="admin-toolbar">
+                  <select id="adminSyncCitySelect" aria-label="Ciudad para sincronizar"></select>
+                  <button id="syncStoresButton" class="secondary" type="button">Sincronizar ciudad</button>
+                  <button id="rebuildStoreNamesButton" class="secondary" type="button">Corregir segun direccion</button>
+                  <button id="dedupeStoresButton" class="secondary" type="button">Depurar duplicados</button>
+                </div>
+              </div>
+              <p id="adminStoreSyncMessage" class="form-message"></p>
+              <input id="adminStoreFilter" type="search" placeholder="Filtrar droguerias" />
+              <div id="adminStoreList" class="admin-list"></div>
+            </section>
+
+            <section class="admin-card admin-span-2">
+              <div class="admin-card-head">
+                <div class="admin-card-intro">
+                  <h2>Inventario actual</h2>
+                  <p class="admin-card-copy">Edita rapidamente los registros existentes y revisa precio, stock y lote desde un solo lugar.</p>
+                </div>
+                <input id="adminInventoryFilter" type="search" placeholder="Filtrar inventario" />
+              </div>
+              <div id="adminInventoryList" class="admin-list inventory-list"></div>
+            </section>
+
+            <section class="admin-card">
+              <div class="admin-card-intro">
+                <h2>Alertas de stock</h2>
+                <p class="admin-card-copy">Aqui ves los medicamentos que necesitan reposicion o una revision rapida.</p>
+              </div>
+              <div id="adminAlerts" class="admin-list"></div>
+            </section>
+          </section>
         </section>
       </section>
     </main>

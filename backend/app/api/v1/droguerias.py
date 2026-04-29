@@ -9,15 +9,22 @@ from app.config import configuracion
 from app.crud.drogueria_crud import (
     actualizar_drogueria,
     crear_drogueria,
+    depurar_droguerias_duplicadas,
+    es_lugar_identificable,
     listar_droguerias,
+    normalizar_lugar,
     obtener_drogueria_por_id,
     obtener_drogueria_por_place_id,
     obtener_o_crear_desde_lugar,
+    recalcular_nombres_visibles,
 )
+from app.crud.inventario_crud import sembrar_inventario_demo_ciudad
 from app.db.conexion import obtener_db
+from app.models.drogueria_referencia import DrogueriaReferencia
 from app.schemas.drogueria_esquema import DrogueriaActualizar, DrogueriaCrear, DrogueriaRespuesta
 from app.services.buscador_droguerias import buscador_droguerias
-from app.services.ciudades import listar_ciudades, obtener_ciudad
+from app.services.catalogo_droguerias import obtener_droguerias_curadas_ciudad, tiene_catalogo_curado
+from app.services.ciudades import listar_ciudades, obtener_ciudad, obtener_ciudad_cercana
 
 router = APIRouter()
 
@@ -36,6 +43,61 @@ class SincronizarCiudadSolicitud(BaseModel):
     proveedor: str = "google"
 
 
+class RecalcularNombresSolicitud(BaseModel):
+    forzar: bool = False
+
+
+async def _obtener_lugares_para_ciudad(ciudad: dict, radio_km: float, limite: int, proveedor: str):
+    if proveedor != "google" and tiene_catalogo_curado(ciudad["slug"]):
+        return await obtener_droguerias_curadas_ciudad(ciudad, buscador_droguerias, limite)
+
+    return await buscador_droguerias.buscar_farmacias_cercanas(
+        ciudad["latitud"],
+        ciudad["longitud"],
+        radio_km,
+        limite,
+        proveedor,
+    )
+
+
+def _obtener_lugares_guardados_cercanos(db: Session, latitud: float, longitud: float, radio_km: float, limite: int):
+    lugares = []
+
+    for drogueria in db.query(DrogueriaReferencia).all():
+        try:
+            droga_lat = float(drogueria.latitud) if drogueria.latitud is not None else None
+            droga_lon = float(drogueria.longitud) if drogueria.longitud is not None else None
+        except (TypeError, ValueError):
+            droga_lat = None
+            droga_lon = None
+
+        if droga_lat is None or droga_lon is None:
+            continue
+
+        distancia = buscador_droguerias.calcular_distancia(latitud, longitud, droga_lat, droga_lon)
+        if distancia > radio_km:
+            continue
+
+        lugar = normalizar_lugar(
+            {
+                "id": drogueria.id,
+                "place_id": drogueria.place_id,
+                "nombre": drogueria.nombre_mostrar or drogueria.nombre,
+                "direccion": drogueria.direccion,
+                "telefono": drogueria.telefono,
+                "latitud": str(droga_lat),
+                "longitud": str(droga_lon),
+                "distancia_km": round(distancia, 2),
+                "fuente": drogueria.fuente or "base-datos",
+            }
+        )
+        if es_lugar_identificable(lugar):
+            lugares.append(lugar)
+
+    lugares.sort(key=lambda item: item["distancia_km"])
+    return lugares[:limite]
+
+
 @router.get("/", response_model=List[DrogueriaRespuesta])
 def listar(saltar: int = 0, limite: int = 100, db: Session = Depends(obtener_db)):
     return listar_droguerias(db, saltar, limite)
@@ -51,19 +113,29 @@ async def buscar_cercanas(
     guardar: bool = True,
     db: Session = Depends(obtener_db),
 ):
-    lugares = await buscador_droguerias.buscar_farmacias_cercanas(latitud, longitud, radio_km, limite, proveedor)
+    proveedor_efectivo = (proveedor or configuracion.PROVEEDOR_GEOCODIFICACION).lower().strip()
+    ciudad_cercana = obtener_ciudad_cercana(latitud, longitud)
+    lugares = _obtener_lugares_guardados_cercanos(db, latitud, longitud, radio_km, limite)
+
+    if not lugares and proveedor_efectivo != "google" and ciudad_cercana and tiene_catalogo_curado(ciudad_cercana["slug"]):
+        lugares = await obtener_droguerias_curadas_ciudad(ciudad_cercana, buscador_droguerias, limite)
+    elif not lugares:
+        lugares = await buscador_droguerias.buscar_farmacias_cercanas(latitud, longitud, radio_km, limite, proveedor_efectivo)
     respuesta = []
     for lugar in lugares:
-        drogueria = obtener_o_crear_desde_lugar(db, lugar) if guardar else None
+        lugar_normalizado = normalizar_lugar(lugar)
+        if not es_lugar_identificable(lugar_normalizado):
+            continue
+        drogueria = obtener_o_crear_desde_lugar(db, lugar_normalizado) if guardar else None
         respuesta.append(DrogueriaRespuesta(
-            id=drogueria.id if drogueria else 0,
-            place_id=lugar["place_id"],
-            nombre=lugar["nombre"],
-            direccion=lugar["direccion"],
-            latitud=lugar["latitud"],
-            longitud=lugar["longitud"],
-            fuente=lugar["fuente"],
-            distancia_km=lugar["distancia_km"],
+            id=drogueria.id if drogueria else int(lugar_normalizado.get("id") or 0),
+            place_id=lugar_normalizado["place_id"],
+            nombre=drogueria.nombre if drogueria else lugar_normalizado["nombre"],
+            direccion=drogueria.direccion if drogueria else lugar_normalizado["direccion"],
+            latitud=lugar_normalizado["latitud"],
+            longitud=lugar_normalizado["longitud"],
+            fuente=lugar_normalizado["fuente"],
+            distancia_km=lugar_normalizado["distancia_km"],
         ))
     return respuesta
 
@@ -78,17 +150,18 @@ async def sincronizar_ciudad(datos: SincronizarCiudadSolicitud, db: Session = De
     if not ciudad:
         raise HTTPException(status_code=400, detail=f"Ciudad no soportada: {datos.ciudad}")
 
-    lugares = await buscador_droguerias.buscar_farmacias_cercanas(
-        ciudad["latitud"],
-        ciudad["longitud"],
+    lugares = await _obtener_lugares_para_ciudad(
+        ciudad,
         datos.radio_km or ciudad["radio_busqueda_km"],
         datos.limite,
         proveedor,
     )
+    lugares_filtrados = [normalizar_lugar(lugar) for lugar in lugares]
+    lugares_filtrados = [lugar for lugar in lugares_filtrados if es_lugar_identificable(lugar)]
 
     nuevas = 0
     existentes = 0
-    for lugar in lugares:
+    for lugar in lugares_filtrados:
         existe = obtener_drogueria_por_place_id(db, lugar["place_id"])
         obtener_o_crear_desde_lugar(db, lugar)
         if existe:
@@ -96,14 +169,17 @@ async def sincronizar_ciudad(datos: SincronizarCiudadSolicitud, db: Session = De
         else:
             nuevas += 1
 
+    inventario_demo = sembrar_inventario_demo_ciudad(db, ciudad["slug"])
+
     return {
         "mensaje": f"Sincronizacion completada para {ciudad['nombre']}",
         "ciudad": ciudad["nombre"],
         "departamento": ciudad["departamento"],
         "proveedor": proveedor,
-        "encontradas": len(lugares),
+        "encontradas": len(lugares_filtrados),
         "nuevas": nuevas,
         "existentes": existentes,
+        "inventario_demo": inventario_demo,
     }
 
 
@@ -132,17 +208,18 @@ async def sincronizar_colombia(datos: SincronizarColombiaSolicitud, db: Session 
     resumen = []
 
     for ciudad in ciudades:
-        lugares = await buscador_droguerias.buscar_farmacias_cercanas(
-            ciudad["latitud"],
-            ciudad["longitud"],
+        lugares = await _obtener_lugares_para_ciudad(
+            ciudad,
             datos.radio_km or ciudad["radio_busqueda_km"],
             datos.limite_por_ciudad,
             proveedor,
         )
+        lugares_filtrados = [normalizar_lugar(lugar) for lugar in lugares]
+        lugares_filtrados = [lugar for lugar in lugares_filtrados if es_lugar_identificable(lugar)]
         nuevas_ciudad = 0
         existentes_ciudad = 0
 
-        for lugar in lugares:
+        for lugar in lugares_filtrados:
             existe = obtener_drogueria_por_place_id(db, lugar["place_id"])
             obtener_o_crear_desde_lugar(db, lugar)
             if existe:
@@ -150,15 +227,18 @@ async def sincronizar_colombia(datos: SincronizarColombiaSolicitud, db: Session 
             else:
                 nuevas_ciudad += 1
 
-        total_encontradas += len(lugares)
+        inventario_demo = sembrar_inventario_demo_ciudad(db, ciudad["slug"])
+
+        total_encontradas += len(lugares_filtrados)
         total_nuevas += nuevas_ciudad
         total_existentes += existentes_ciudad
         resumen.append({
             "ciudad": ciudad["nombre"],
             "departamento": ciudad["departamento"],
-            "encontradas": len(lugares),
+            "encontradas": len(lugares_filtrados),
             "nuevas": nuevas_ciudad,
             "existentes": existentes_ciudad,
+            "inventario_demo": inventario_demo,
         })
 
     return {
@@ -169,6 +249,27 @@ async def sincronizar_colombia(datos: SincronizarColombiaSolicitud, db: Session 
         "total_nuevas": total_nuevas,
         "total_existentes": total_existentes,
         "resumen": resumen,
+    }
+
+@router.post("/depurar-duplicados")
+def depurar_duplicados(db: Session = Depends(obtener_db), admin=Depends(verificar_admin)):
+    resultado = depurar_droguerias_duplicadas(db)
+    return {
+        "mensaje": "Depuracion de droguerias completada",
+        **resultado,
+    }
+
+
+@router.post("/recalcular-nombres")
+def recalcular_nombres(
+    datos: RecalcularNombresSolicitud,
+    db: Session = Depends(obtener_db),
+    admin=Depends(verificar_admin),
+):
+    resultado = recalcular_nombres_visibles(db, datos.forzar)
+    return {
+        "mensaje": "Nombres visibles recalculados segun la direccion",
+        **resultado,
     }
 
 

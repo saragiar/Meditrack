@@ -1,29 +1,37 @@
 import asyncio
+from math import asin, cos, radians, sin, sqrt
+from typing import Any, Dict, List, Optional
+
 import httpx
-from typing import List, Dict, Any, Optional
-from math import radians, sin, cos, sqrt, asin
+
 from app.config import configuracion
+
 
 class BuscadorDroguerias:
     def __init__(self):
-        self.url_osm = "https://nominatim.openstreetmap.org/search"
+        self.url_nominatim = "https://nominatim.openstreetmap.org/search"
+        self.url_overpass = "https://overpass-api.de/api/interpreter"
         self.url_google_places = "https://maps.googleapis.com/maps/api/place/nearbysearch/json"
         self.url_google_geocode = "https://maps.googleapis.com/maps/api/geocode/json"
         self.user_agent = "MediTrack/1.0 (contacto@meditrack.com)"
-    
+
     def calcular_distancia(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-        R = 6371
+        radio = 6371
         lat1_rad = radians(lat1)
         lat2_rad = radians(lat2)
         delta_lat = radians(lat2 - lat1)
         delta_lon = radians(lon2 - lon1)
         a = sin(delta_lat / 2) ** 2 + cos(lat1_rad) * cos(lat2_rad) * sin(delta_lon / 2) ** 2
         c = 2 * asin(sqrt(a))
-        return R * c
-    
+        return radio * c
+
     async def buscar_farmacias_cercanas(
-        self, latitud: float, longitud: float, radio_km: float = 5.0, limite: int = 15,
-        proveedor: Optional[str] = None
+        self,
+        latitud: float,
+        longitud: float,
+        radio_km: float = 5.0,
+        limite: int = 15,
+        proveedor: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         proveedor = proveedor or configuracion.PROVEEDOR_GEOCODIFICACION
         if proveedor == "google" and configuracion.GOOGLE_MAPS_API_KEY:
@@ -31,56 +39,187 @@ class BuscadorDroguerias:
         return await self._buscar_openstreetmap(latitud, longitud, radio_km, limite)
 
     async def _buscar_openstreetmap(
-        self, latitud: float, longitud: float, radio_km: float, limite: int
+        self,
+        latitud: float,
+        longitud: float,
+        radio_km: float,
+        limite: int,
     ) -> List[Dict[str, Any]]:
+        resultados = await self._buscar_overpass(latitud, longitud, radio_km, limite)
+        if resultados:
+            return resultados
+        return await self._buscar_nominatim(latitud, longitud, radio_km, limite)
+
+    async def _buscar_overpass(
+        self,
+        latitud: float,
+        longitud: float,
+        radio_km: float,
+        limite: int,
+    ) -> List[Dict[str, Any]]:
+        radio_metros = max(1000, int(radio_km * 1000))
+        consulta = f"""
+        [out:json][timeout:25];
+        (
+          node["amenity"="pharmacy"](around:{radio_metros},{latitud},{longitud});
+          way["amenity"="pharmacy"](around:{radio_metros},{latitud},{longitud});
+          relation["amenity"="pharmacy"](around:{radio_metros},{latitud},{longitud});
+          node["shop"="chemist"](around:{radio_metros},{latitud},{longitud});
+          way["shop"="chemist"](around:{radio_metros},{latitud},{longitud});
+          relation["shop"="chemist"](around:{radio_metros},{latitud},{longitud});
+        );
+        out center tags;
+        """
+
         try:
-            async with httpx.AsyncClient(timeout=15.0) as cliente:
-                respuesta = await cliente.get(
-                    self.url_osm,
-                    params={
-                        "q": "farmacia drogueria",
-                        "format": "json",
-                        "limit": limite * 3,
-                        "addressdetails": 1,
-                        "countrycodes": "co",
-                        "viewbox": f"{longitud-0.15},{latitud-0.15},{longitud+0.15},{latitud+0.15}",
-                        "bounded": 1
+            async with httpx.AsyncClient(timeout=30.0) as cliente:
+                respuesta = await cliente.post(
+                    self.url_overpass,
+                    content=consulta.strip(),
+                    headers={
+                        "User-Agent": self.user_agent,
+                        "Content-Type": "text/plain; charset=utf-8",
                     },
-                    headers={"User-Agent": self.user_agent}
                 )
-                
+
                 if respuesta.status_code != 200:
                     return []
-                
+
                 datos = respuesta.json()
                 farmacias = []
-                
-                for lugar in datos:
-                    nombre = lugar.get("display_name", "").split(",")[0]
-                    lat_lugar = float(lugar["lat"])
-                    lon_lugar = float(lugar["lon"])
-                    distancia = self.calcular_distancia(latitud, longitud, lat_lugar, lon_lugar)
-                    
-                    if distancia <= radio_km:
-                        farmacias.append({
-                            "place_id": str(lugar.get("osm_id", lugar.get("place_id"))),
+                vistos = set()
+
+                for lugar in datos.get("elements", []):
+                    tags = lugar.get("tags", {})
+                    centro = lugar.get("center", {})
+                    lat_lugar = lugar.get("lat", centro.get("lat"))
+                    lon_lugar = lugar.get("lon", centro.get("lon"))
+                    if lat_lugar is None or lon_lugar is None:
+                        continue
+
+                    distancia = self.calcular_distancia(latitud, longitud, float(lat_lugar), float(lon_lugar))
+                    if distancia > radio_km:
+                        continue
+
+                    nombre = (
+                        tags.get("name")
+                        or tags.get("brand")
+                        or tags.get("operator")
+                    )
+                    if not nombre:
+                        continue
+                    direccion = self._direccion_desde_tags(tags)
+                    place_id = f"osm_{lugar.get('type', 'node')}_{lugar.get('id')}"
+
+                    if place_id in vistos:
+                        continue
+                    vistos.add(place_id)
+
+                    farmacias.append(
+                        {
+                            "place_id": place_id,
                             "nombre": nombre,
-                            "direccion": lugar.get("display_name", "Dirección no disponible"),
+                            "direccion": direccion,
                             "latitud": str(lat_lugar),
                             "longitud": str(lon_lugar),
                             "distancia_km": round(distancia, 2),
-                            "fuente": "openstreetmap"
-                        })
-                
-                farmacias.sort(key=lambda x: x["distancia_km"])
+                            "fuente": "openstreetmap",
+                        }
+                    )
+
+                farmacias.sort(key=lambda item: item["distancia_km"])
                 return farmacias[:limite]
-                
-        except Exception as e:
-            print(f"Error buscando farmacias: {str(e)}")
+        except Exception as error:
+            print(f"Error buscando farmacias con Overpass: {error}")
             return []
 
+    async def _buscar_nominatim(
+        self,
+        latitud: float,
+        longitud: float,
+        radio_km: float,
+        limite: int,
+    ) -> List[Dict[str, Any]]:
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as cliente:
+                respuesta = await cliente.get(
+                    self.url_nominatim,
+                    params={
+                        "q": "farmacia drogueria",
+                        "format": "json",
+                        "limit": max(limite * 4, 25),
+                        "addressdetails": 1,
+                        "countrycodes": "co",
+                        "viewbox": f"{longitud-0.18},{latitud-0.18},{longitud+0.18},{latitud+0.18}",
+                        "bounded": 1,
+                    },
+                    headers={"User-Agent": self.user_agent},
+                )
+
+                if respuesta.status_code != 200:
+                    return []
+
+                datos = respuesta.json()
+                farmacias = []
+                vistos = set()
+
+                for lugar in datos:
+                    lat_lugar = float(lugar["lat"])
+                    lon_lugar = float(lugar["lon"])
+                    distancia = self.calcular_distancia(latitud, longitud, lat_lugar, lon_lugar)
+
+                    if distancia > radio_km:
+                        continue
+
+                    place_id = str(lugar.get("osm_id", lugar.get("place_id")))
+                    if place_id in vistos:
+                        continue
+                    vistos.add(place_id)
+
+                    farmacias.append(
+                        {
+                            "place_id": place_id,
+                            "nombre": lugar.get("display_name", "").split(",")[0] or "Drogueria",
+                            "direccion": lugar.get("display_name", "Direccion no disponible"),
+                            "latitud": str(lat_lugar),
+                            "longitud": str(lon_lugar),
+                            "distancia_km": round(distancia, 2),
+                            "fuente": "openstreetmap",
+                        }
+                    )
+
+                farmacias.sort(key=lambda item: item["distancia_km"])
+                return farmacias[:limite]
+        except Exception as error:
+            print(f"Error buscando farmacias con Nominatim: {error}")
+            return []
+
+    def _direccion_desde_tags(self, tags: Dict[str, Any]) -> str:
+        partes = []
+        calle = " ".join(
+            fragmento
+            for fragmento in [
+                tags.get("addr:street"),
+                tags.get("addr:housenumber"),
+            ]
+            if fragmento
+        ).strip()
+        if calle:
+            partes.append(calle)
+
+        for clave in ["addr:suburb", "addr:neighbourhood", "addr:city", "addr:state"]:
+            valor = tags.get(clave)
+            if valor and valor not in partes:
+                partes.append(valor)
+
+        return ", ".join(partes) if partes else "Direccion no disponible"
+
     async def _buscar_google_places(
-        self, latitud: float, longitud: float, radio_km: float, limite: int
+        self,
+        latitud: float,
+        longitud: float,
+        radio_km: float,
+        limite: int,
     ) -> List[Dict[str, Any]]:
         try:
             farmacias = []
@@ -102,7 +241,6 @@ class BuscadorDroguerias:
                         }
 
                     respuesta = await cliente.get(self.url_google_places, params=parametros)
-
                     if respuesta.status_code != 200:
                         return farmacias[:limite]
 
@@ -111,6 +249,7 @@ class BuscadorDroguerias:
                         place_id = lugar.get("place_id")
                         if not place_id:
                             continue
+
                         geometria = lugar.get("geometry", {}).get("location", {})
                         lat_lugar = geometria.get("lat")
                         lon_lugar = geometria.get("lng")
@@ -118,31 +257,35 @@ class BuscadorDroguerias:
                             continue
 
                         distancia = self.calcular_distancia(latitud, longitud, lat_lugar, lon_lugar)
-                        farmacias.append({
-                            "place_id": place_id,
-                            "nombre": lugar.get("name", "Drogueria"),
-                            "direccion": lugar.get("vicinity", "Direccion no disponible"),
-                            "latitud": str(lat_lugar),
-                            "longitud": str(lon_lugar),
-                            "distancia_km": round(distancia, 2),
-                            "fuente": "google",
-                        })
+                        farmacias.append(
+                            {
+                                "place_id": place_id,
+                                "nombre": lugar.get("name", "Drogueria"),
+                                "direccion": lugar.get("vicinity", "Direccion no disponible"),
+                                "latitud": str(lat_lugar),
+                                "longitud": str(lon_lugar),
+                                "distancia_km": round(distancia, 2),
+                                "fuente": "google",
+                            }
+                        )
 
                     token_siguiente = datos.get("next_page_token")
                     if not token_siguiente:
                         break
 
-                farmacias.sort(key=lambda x: x["distancia_km"])
+                farmacias.sort(key=lambda item: item["distancia_km"])
                 return farmacias[:limite]
-        except Exception as e:
-            print(f"Error buscando farmacias en Google Places: {str(e)}")
+        except Exception as error:
+            print(f"Error buscando farmacias en Google Places: {error}")
             return []
-    
+
     async def geocodificar_ubicacion(self, texto_ubicacion: str) -> Optional[Dict[str, Any]]:
         try:
             async with httpx.AsyncClient(timeout=10.0) as cliente:
                 respuesta = await cliente.get(
-                    self.url_google_geocode if configuracion.PROVEEDOR_GEOCODIFICACION == "google" and configuracion.GOOGLE_MAPS_API_KEY else self.url_osm,
+                    self.url_google_geocode
+                    if configuracion.PROVEEDOR_GEOCODIFICACION == "google" and configuracion.GOOGLE_MAPS_API_KEY
+                    else self.url_nominatim,
                     params={
                         **(
                             {
@@ -158,31 +301,34 @@ class BuscadorDroguerias:
                             }
                         )
                     },
-                    headers={"User-Agent": self.user_agent}
+                    headers={"User-Agent": self.user_agent},
                 )
-                
-                if respuesta.status_code == 200:
-                    datos = respuesta.json()
-                    if configuracion.PROVEEDOR_GEOCODIFICACION == "google" and configuracion.GOOGLE_MAPS_API_KEY:
-                        resultados = datos.get("results", [])
-                        if resultados:
-                            resultado = resultados[0]
-                            ubicacion = resultado["geometry"]["location"]
-                            return {
-                                "latitud": float(ubicacion["lat"]),
-                                "longitud": float(ubicacion["lng"]),
-                                "nombre_mostrar": resultado.get("formatted_address", texto_ubicacion)
-                            }
-                    elif datos and len(datos) > 0:
-                        resultado = datos[0]
+
+                if respuesta.status_code != 200:
+                    return None
+
+                datos = respuesta.json()
+                if configuracion.PROVEEDOR_GEOCODIFICACION == "google" and configuracion.GOOGLE_MAPS_API_KEY:
+                    resultados = datos.get("results", [])
+                    if resultados:
+                        resultado = resultados[0]
+                        ubicacion = resultado["geometry"]["location"]
                         return {
-                            "latitud": float(resultado["lat"]),
-                            "longitud": float(resultado["lon"]),
-                            "nombre_mostrar": resultado.get("display_name", texto_ubicacion)
+                            "latitud": float(ubicacion["lat"]),
+                            "longitud": float(ubicacion["lng"]),
+                            "nombre_mostrar": resultado.get("formatted_address", texto_ubicacion),
                         }
+                elif datos and len(datos) > 0:
+                    resultado = datos[0]
+                    return {
+                        "latitud": float(resultado["lat"]),
+                        "longitud": float(resultado["lon"]),
+                        "nombre_mostrar": resultado.get("display_name", texto_ubicacion),
+                    }
                 return None
-        except Exception as e:
-            print(f"Error geocodificando: {str(e)}")
+        except Exception as error:
+            print(f"Error geocodificando: {error}")
             return None
+
 
 buscador_droguerias = BuscadorDroguerias()

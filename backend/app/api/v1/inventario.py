@@ -1,3 +1,4 @@
+from math import asin, cos, radians, sin, sqrt
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,9 +14,23 @@ from app.crud.inventario_crud import (
 from app.crud.medicamento_crud import obtener_medicamento_por_id
 from app.db.conexion import obtener_db
 from app.models.drogueria_referencia import DrogueriaReferencia
+from app.models.inventario import Inventario
+from app.models.medicamento import Medicamento
 from app.schemas.inventario_esquema import InventarioActualizar, InventarioRespuesta, InventarioSincronizar
+from app.services.ciudades import obtener_ciudad
 
 router = APIRouter()
+
+
+def _distancia_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    radio = 6371
+    lat1_rad = radians(lat1)
+    lat2_rad = radians(lat2)
+    delta_lat = radians(lat2 - lat1)
+    delta_lon = radians(lon2 - lon1)
+    a = sin(delta_lat / 2) ** 2 + cos(lat1_rad) * cos(lat2_rad) * sin(delta_lon / 2) ** 2
+    c = 2 * asin(sqrt(a))
+    return radio * c
 
 
 @router.get("/", response_model=List[InventarioRespuesta])
@@ -25,6 +40,128 @@ def listar_inventario(
     db: Session = Depends(obtener_db),
 ):
     return obtener_inventario(db, drogueria_id, medicamento_id)
+
+
+@router.get("/resumen")
+def listar_inventario_resumen(
+    saltar: int = 0,
+    limite: int = 30,
+    db: Session = Depends(obtener_db),
+    usuario_actual=Depends(verificar_farmacia_o_admin),
+):
+    registros = (
+        db.query(Inventario, Medicamento, DrogueriaReferencia)
+        .join(Medicamento, Medicamento.id == Inventario.medicamento_id)
+        .join(DrogueriaReferencia, DrogueriaReferencia.id == Inventario.drogueria_id)
+        .offset(saltar)
+        .limit(limite)
+        .all()
+    )
+
+    return [
+        {
+            "id": inventario.id,
+            "cantidad_stock": inventario.cantidad_stock,
+            "precio": inventario.precio,
+            "lote": inventario.lote,
+            "esta_disponible": inventario.esta_disponible,
+            "ultima_actualizacion": inventario.ultima_actualizacion,
+            "medicamento": {
+                "id": medicamento.id,
+                "nombre_comercial": medicamento.nombre_comercial,
+                "nombre_generico": medicamento.nombre_generico,
+                "concentracion": medicamento.concentracion,
+            },
+            "drogueria": {
+                "id": drogueria.id,
+                "nombre": drogueria.nombre,
+                "direccion": drogueria.direccion,
+            },
+        }
+        for inventario, medicamento, drogueria in registros
+    ]
+
+
+@router.get("/disponibles")
+def listar_medicamentos_disponibles(
+    ciudad: str = None,
+    latitud: float = None,
+    longitud: float = None,
+    radio_km: float = 10,
+    limite: int = 60,
+    db: Session = Depends(obtener_db),
+):
+    if (latitud is None or longitud is None) and ciudad:
+        ciudad_info = obtener_ciudad(ciudad)
+        if ciudad_info:
+            latitud = float(ciudad_info["latitud"])
+            longitud = float(ciudad_info["longitud"])
+            radio_km = float(ciudad_info.get("radio_busqueda_km") or radio_km)
+
+    registros = (
+        db.query(Inventario, Medicamento, DrogueriaReferencia)
+        .join(Medicamento, Medicamento.id == Inventario.medicamento_id)
+        .join(DrogueriaReferencia, DrogueriaReferencia.id == Inventario.drogueria_id)
+        .filter(Inventario.esta_disponible == True, Inventario.cantidad_stock > 0)
+        .all()
+    )
+
+    agregados = {}
+    for inventario, medicamento, drogueria in registros:
+        try:
+            droga_lat = float(drogueria.latitud) if drogueria.latitud is not None else None
+            droga_lon = float(drogueria.longitud) if drogueria.longitud is not None else None
+        except (TypeError, ValueError):
+            droga_lat = None
+            droga_lon = None
+
+        if latitud is not None and longitud is not None:
+            if droga_lat is None or droga_lon is None:
+                continue
+            distancia = _distancia_km(float(latitud), float(longitud), droga_lat, droga_lon)
+            if distancia > radio_km:
+                continue
+        else:
+            distancia = None
+
+        actual = agregados.get(medicamento.id)
+        if not actual:
+            actual = {
+                "medicamento_id": medicamento.id,
+                "nombre_comercial": medicamento.nombre_comercial,
+                "nombre_generico": medicamento.nombre_generico,
+                "concentracion": medicamento.concentracion,
+                "forma_farmaceutica": medicamento.forma_farmaceutica,
+                "total_droguerias": 0,
+                "stock_total": 0,
+                "precio_desde": inventario.precio,
+                "distancia_min_km": distancia,
+            }
+            agregados[medicamento.id] = actual
+
+        actual["total_droguerias"] += 1
+        actual["stock_total"] += inventario.cantidad_stock or 0
+        if inventario.precio is not None:
+            if actual["precio_desde"] is None or inventario.precio < actual["precio_desde"]:
+                actual["precio_desde"] = inventario.precio
+        if distancia is not None:
+            if actual["distancia_min_km"] is None or distancia < actual["distancia_min_km"]:
+                actual["distancia_min_km"] = round(distancia, 2)
+
+    resultados = sorted(
+        agregados.values(),
+        key=lambda item: (
+            -(item["total_droguerias"] or 0),
+            item["precio_desde"] if item["precio_desde"] is not None else 999999999,
+            item["nombre_comercial"] or "",
+        ),
+    )[:limite]
+
+    return {
+        "ciudad": ciudad,
+        "total": len(resultados),
+        "resultados": resultados,
+    }
 
 
 @router.get("/{inventario_id}", response_model=InventarioRespuesta)

@@ -1,5 +1,9 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1 import analitica, app as app_frontend, auth, busqueda, droguerias, inventario, medicamentos, recomendaciones, ubicaciones
 from app.config import configuracion, obtener_origenes_cors
@@ -25,14 +29,33 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.get("/")
-def raiz():
+frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+frontend_index = frontend_dir / "index.html"
+frontend_static = frontend_dir / "static"
+
+if configuracion.SERVIR_FRONTEND and frontend_static.exists():
+    app.mount("/static", StaticFiles(directory=frontend_static), name="frontend-static")
+
+
+def _estado_api():
     return {
         "mensaje": "MediTrack API funcionando correctamente",
         "version": "2.0.0",
         "estado": "online",
-        "frontend": "Usar carpeta frontend separada",
+        "frontend": "Incluido en el despliegue" if configuracion.SERVIR_FRONTEND and frontend_index.exists() else "Usar carpeta frontend separada",
     }
+
+
+@app.get("/", include_in_schema=False)
+def raiz():
+    if configuracion.SERVIR_FRONTEND and frontend_index.exists():
+        return FileResponse(frontend_index)
+    return _estado_api()
+
+
+@app.get("/api-status")
+def estado_api():
+    return _estado_api()
 
 
 @app.get("/health")

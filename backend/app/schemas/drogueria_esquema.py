@@ -6,6 +6,7 @@ from pydantic import BaseModel
 class DrogueriaCrear(BaseModel):
     place_id: str
     nombre: str
+    nombre_mostrar: Optional[str] = None
     direccion: str
     telefono: Optional[str] = None
     latitud: Optional[float] = None
@@ -15,6 +16,7 @@ class DrogueriaCrear(BaseModel):
 
 class DrogueriaActualizar(BaseModel):
     nombre: Optional[str] = None
+    nombre_mostrar: Optional[str] = None
     direccion: Optional[str] = None
     telefono: Optional[str] = None
     latitud: Optional[float] = None
@@ -26,6 +28,7 @@ class DrogueriaRespuesta(BaseModel):
     id: int
     place_id: str
     nombre: str
+    nombre_mostrar: Optional[str] = None
     direccion: str
     telefono: Optional[str] = None
     latitud: Optional[str] = None

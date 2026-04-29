@@ -106,3 +106,57 @@ GET /api/v1/app/inicio
 ```
 
 Ese endpoint indica si se muestra el selector de ciudad, la ciudad predeterminada, las ciudades disponibles, el radio de busqueda y el proveedor de mapas.
+
+## Produccion
+
+El proyecto ya puede desplegarse como una sola aplicacion:
+
+- **Backend FastAPI**
+- **Frontend estatico servido por FastAPI**
+- **PostgreSQL/PostGIS**
+
+En produccion:
+
+- `/` sirve la aplicacion web
+- `/health` sirve para monitoreo
+- `/api-status` devuelve el estado JSON de la API
+
+### Opcion recomendada: Render
+
+En la raiz del repositorio ya queda incluido:
+
+```text
+render.yaml
+```
+
+Ese archivo prepara:
+
+- una base de datos `meditrack-db`
+- un servicio web `meditrack-app`
+- instalacion de dependencias
+- creacion de tablas al arrancar
+- frontend servido desde el mismo despliegue
+
+### Variables recomendadas
+
+Usa como base:
+
+```text
+backend/.env.example
+```
+
+Valores clave:
+
+```env
+DEBUG=false
+HABILITAR_DOCS=false
+PROVEEDOR_GEOCODIFICACION=openstreetmap
+SERVIR_FRONTEND=true
+```
+
+Si luego quieres Google Maps/Places:
+
+```env
+PROVEEDOR_GEOCODIFICACION=google
+GOOGLE_MAPS_API_KEY=tu_api_key
+```

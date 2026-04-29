@@ -9,6 +9,7 @@ class DrogueriaReferencia(Base):
     id = Column(Integer, primary_key=True, index=True)
     place_id = Column(String(255), unique=True, nullable=False, index=True)
     nombre = Column(String(150), nullable=False)
+    nombre_mostrar = Column(String(255), nullable=True)
     direccion = Column(String(255), nullable=False)
     telefono = Column(String(20), nullable=True)
     latitud = Column(String(20), nullable=True)
