@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Logos MediTrack</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Poppins", "Inter", Arial, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: linear-gradient(180deg, #f7fbff 0%, #eef5ff 100%);
+        color: #15213b;
+      }
+
+      main {
+        width: min(100%, 1180px);
+        margin: 0 auto;
+        padding: 32px 18px 48px;
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        font-size: clamp(2rem, 5vw, 3rem);
+      }
+
+      p {
+        margin: 0;
+        color: #5c6b85;
+        font-size: 1rem;
+        line-height: 1.6;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 22px;
+        margin-top: 28px;
+      }
+
+      article {
+        padding: 22px;
+        background: rgba(255, 255, 255, 0.95);
+        border: 1px solid #dce8f6;
+        border-radius: 24px;
+        box-shadow: 0 18px 40px rgba(21, 33, 59, 0.08);
+      }
+
+      article img {
+        display: block;
+        width: 100%;
+        max-width: 230px;
+        margin: 0 auto 18px;
+      }
+
+      article h2 {
+        margin: 0 0 8px;
+        font-size: 1.1rem;
+      }
+
+      @media (max-width: 900px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+        article img {
+          max-width: 180px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Opciones de logo para MediTrack</h1>
+      <p>Te dejé tres caminos visuales: uno más sanitario y directo, uno más amable y redondeado, y tres variantes nuevas del logo corporativo para escoger color.</p>
+
+      <section class="grid">
+        <article>
+          <img src="static/logo-option-a.svg" alt="Logo opcion A de MediTrack" />
+          <h2>Opcion A</h2>
+          <p>Cruz medica y pin integrados. Es el que mejor conversa con ubicacion y farmacia al mismo tiempo.</p>
+        </article>
+
+        <article>
+          <img src="static/logo-option-b.svg" alt="Logo opcion B de MediTrack" />
+          <h2>Opcion B</h2>
+          <p>Mas suave y amable. Se siente moderno y muy limpio para interfaz de producto.</p>
+        </article>
+
+        <article>
+          <img src="static/logo-option-c.svg" alt="Logo opcion C de MediTrack" />
+          <h2>Opcion C</h2>
+          <p>Mas corporativo, con una lectura fuerte de marca y presencia mas institucional.</p>
+        </article>
+
+        <article>
+          <img src="static/logo-option-c1.svg" alt="Logo opcion C1 de MediTrack" />
+          <h2>Opcion C1</h2>
+          <p>Misma base corporativa, con gradiente mas fresco y claro, muy alineado con la landing actual.</p>
+        </article>
+
+        <article>
+          <img src="static/logo-option-c2.svg" alt="Logo opcion C2 de MediTrack" />
+          <h2>Opcion C2</h2>
+          <p>Version mas premium y contrastada, con acento amarillo para que resalte mejor.</p>
+        </article>
+
+        <article>
+          <img src="static/logo-option-c3.svg" alt="Logo opcion C3 de MediTrack" />
+          <h2>Opcion C3</h2>
+          <p>Version mas limpia e institucional, con fondo blanco y azul profundo.</p>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

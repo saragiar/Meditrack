@@ -106,17 +106,21 @@ async def obtener_droguerias_curadas_ciudad(ciudad: Dict[str, Any], buscador, li
 
     for indice, entrada in enumerate(entradas[:limite], start=1):
         geocodificada = await buscador.geocodificar_ubicacion(entrada["direccion"])
-        latitud = float(geocodificada["latitud"]) if geocodificada else float(ciudad["latitud"])
-        longitud = float(geocodificada["longitud"]) if geocodificada else float(ciudad["longitud"])
-        distancia = buscador.calcular_distancia(float(ciudad["latitud"]), float(ciudad["longitud"]), latitud, longitud)
+        latitud = float(geocodificada["latitud"]) if geocodificada else None
+        longitud = float(geocodificada["longitud"]) if geocodificada else None
+        distancia = (
+            buscador.calcular_distancia(float(ciudad["latitud"]), float(ciudad["longitud"]), latitud, longitud)
+            if latitud is not None and longitud is not None
+            else 999.0
+        )
         resultados.append(
             {
                 "place_id": f"curado_{ciudad_slug}_{indice}_{_slugify(entrada['nombre'])}",
                 "nombre": entrada["nombre"],
                 "direccion": entrada["direccion"],
                 "telefono": entrada.get("telefono"),
-                "latitud": str(latitud),
-                "longitud": str(longitud),
+                "latitud": str(latitud) if latitud is not None else None,
+                "longitud": str(longitud) if longitud is not None else None,
                 "distancia_km": round(distancia, 2),
                 "fuente": "catalogo-curado",
             }

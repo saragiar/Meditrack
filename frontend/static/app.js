@@ -1,4 +1,5 @@
-const LOCAL_API_URL = "http://127.0.0.1:8000";
+﻿const LOCAL_API_URL = "http://127.0.0.1:8000";
+const GOOGLE_MAPS_API_KEY = (window.MEDITRACK_GOOGLE_MAPS_API_KEY || "").trim();
 const API_URL = window.MEDITRACK_API_URL
   || (
     window.location.protocol === "file:"
@@ -31,6 +32,12 @@ const state = {
   editingInventoryId: null,
   mapProvider: "openstreetmap",
   adminSyncedCity: "",
+  googleMap: null,
+  googleMapMarkers: [],
+  googleInfoWindow: null,
+  googleMapsReady: null,
+  googleMapLabels: [],
+  googleMapListenersBound: false,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -73,6 +80,7 @@ const el = {
   resultMessage: $("#resultMessage"),
   resultTitle: $("#resultTitle"),
   results: $("#results"),
+  googleMap: $("#googleMap"),
   mapFrame: $("#mapFrame"),
   markers: $("#mapMarkers"),
   userMarker: $("#userMarker"),
@@ -290,6 +298,10 @@ function titleCase(value) {
   return fixEncoding(value)
     .toLowerCase()
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function cleanAddress(value) {
@@ -512,7 +524,54 @@ function cleanName(name, store = null) {
 }
 
 function pharmacyNameFromStore(store) {
-  const directName = cleanName(store?.nombre, null);
+  const normalizeMapPharmacyName = (value) => {
+    let name = fixEncoding(value || "")
+      .replace(/[_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!name) return "";
+
+    name = name
+      .replace(/\bOsm\s+(Node|Way|Relation)\b.*$/i, "")
+      .replace(/\b(Node|Way|Relation)\s+\d+\b.*$/i, "")
+      .replace(/\bChij[a-z0-9]+\b/ig, "")
+      .replace(/\b(in|en)\s+marinilla\b/ig, "")
+      .replace(/\bdrugstore\b/ig, "Drogueria")
+      .trim();
+
+    const city = cityFromStore(store);
+    const department = departmentFromStore(store);
+    const removable = [
+      city,
+      department,
+      ...storeAddressParts(store).slice(1),
+      ...storeAddressParts(store),
+    ]
+      .filter(Boolean)
+      .filter((part, index, all) => all.findIndex((item) => cleanText(item) === cleanText(part)) === index)
+      .sort((a, b) => b.length - a.length);
+
+    removable.forEach((part) => {
+      if (!part) return;
+      const pattern = new RegExp(`\\b${escapeRegExp(part)}\\b`, "ig");
+      name = name.replace(pattern, " ").replace(/\s+/g, " ").trim();
+    });
+
+    name = name
+      .replace(/\b(barrio|sector|centro|local)\b.*$/i, "")
+      .replace(/\s+/g, " ")
+      .replace(/^[,.\-\s]+|[,.\-\s]+$/g, "")
+      .trim();
+
+    if (!name || genericStoreName(name) || isOsmTechnicalLabel(name) || looksLikeLocationText(name)) {
+      return "";
+    }
+
+    return titleCase(name);
+  };
+
+  const directName = normalizeMapPharmacyName(store?.nombre);
   if (directName && !genericStoreName(directName) && !isOsmTechnicalLabel(directName) && !looksLikeLocationText(directName)) {
     return directName;
   }
@@ -535,7 +594,7 @@ function pharmacyNameFromStore(store) {
     cleanText(part) !== cleanText(city) &&
     cleanText(part) !== cleanText(department)
   );
-  return candidate || "";
+  return normalizeMapPharmacyName(candidate) || "";
 }
 
 function storeLabel(store) {
@@ -792,12 +851,444 @@ function selectInventoryItem(item) {
   renderAdminInventory();
 }
 
-function updateMap() {
+function hasMapCoordinates(item) {
+  return Number.isFinite(Number(item?.latitud)) && Number.isFinite(Number(item?.longitud));
+}
+
+function mapMarkerLabel(item) {
+  const raw = pharmacyNameFromStore(item) || cleanName(item?.nombre, item) || "";
+  const normalized = cleanText(raw);
+  if (!raw || normalized.includes("direccion por confirmar") || normalized.includes("osm node") || normalized.includes("osm way") || normalized.includes("node ")) {
+    return "";
+  }
+  let short = raw.split(" - ").filter(Boolean).slice(-1)[0] || raw;
+  short = fixEncoding(short)
+    .replace(/\bdrugstore\b/ig, "Drogueria")
+    .replace(/\bin\s+marinilla\b/ig, "")
+    .replace(/\bmarinilla\b/ig, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!short || genericStoreName(short) || isOsmTechnicalLabel(short)) return "";
+  return short.length > 18 ? `${short.slice(0, 17)}…` : short;
+}
+
+function normalizedMapPharmacyKey(item) {
+  const raw = pharmacyNameFromStore(item) || cleanName(item?.nombre, item) || mapMarkerLabel(item) || "";
+  return cleanText(
+    fixEncoding(raw)
+      .replace(/\b(drogueria|droguerias|farmacia|farmacias|drugstore)\b/ig, " ")
+      .replace(/\b(marinilla|medellin|bogota|antioquia)\b/ig, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
+function mapNearbyPoints(mapCenter = center()) {
+  const base = (state.results.length ? state.results.slice(0, 3) : state.stores.slice(0, 12))
+    .filter((item) => {
+      const rawName = fixEncoding(item?.nombre || "");
+      const label = mapMarkerLabel(item);
+      if (!hasMapCoordinates(item)) return false;
+      if (!label) return false;
+      if (isOsmTechnicalLabel(rawName) || cleanText(rawName).includes("osm node")) return false;
+      if (cleanAddress(item?.direccion) === "Direccion por confirmar") return false;
+      return true;
+    });
+  const grouped = new Map();
+
+  base.forEach((item) => {
+    const key = `${Number(item.latitud).toFixed(5)}|${Number(item.longitud).toFixed(5)}`;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(item);
+  });
+
+  const filtered = [];
+  grouped.forEach((group) => {
+    const isCatalogClone = group.length >= 3 && group.every((item) => cleanText(item?.fuente || "").includes("catalogo"));
+    const nearCenter = group.every((item) => distanceKm(Number(item.latitud), Number(item.longitud), Number(mapCenter.latitud), Number(mapCenter.longitud)) <= 0.03);
+    if (isCatalogClone && nearCenter) return;
+
+    group.sort((a, b) => {
+      const aScore = (mapMarkerLabel(a) ? 2 : 0) + (cleanAddress(a?.direccion) !== "Direccion por confirmar" ? 1 : 0);
+      const bScore = (mapMarkerLabel(b) ? 2 : 0) + (cleanAddress(b?.direccion) !== "Direccion por confirmar" ? 1 : 0);
+      return bScore - aScore;
+    });
+    filtered.push(group[0]);
+  });
+
+  const deduped = [];
+  const sourcePriority = (item) => {
+    const source = cleanText(item?.fuente || "");
+    if (source.includes("google")) return 3;
+    if (source.includes("catalogo")) return 2;
+    if (source.includes("openstreetmap")) return 1;
+    return 0;
+  };
+
+  (filtered.length ? filtered : base.filter(hasMapCoordinates)).forEach((item) => {
+    const label = normalizedMapPharmacyKey(item);
+    const existingIndex = deduped.findIndex((other) => {
+      const sameLabel = label && label === normalizedMapPharmacyKey(other);
+      const near = distanceKm(
+        Number(item.latitud),
+        Number(item.longitud),
+        Number(other.latitud),
+        Number(other.longitud),
+      ) <= 0.08;
+      return sameLabel && near;
+    });
+
+    if (existingIndex === -1) {
+      deduped.push(item);
+      return;
+    }
+
+    const current = deduped[existingIndex];
+    const better =
+      sourcePriority(item) > sourcePriority(current)
+      || (
+        sourcePriority(item) === sourcePriority(current)
+        && (mapMarkerLabel(item).length > mapMarkerLabel(current).length)
+      );
+    if (better) deduped[existingIndex] = item;
+  });
+
+  return deduped.filter((item) => mapMarkerLabel(item));
+}
+
+function hasGoogleMapsKey() {
+  return Boolean(GOOGLE_MAPS_API_KEY && !/pega/i.test(GOOGLE_MAPS_API_KEY));
+}
+
+function loadGoogleMapsScript() {
+  if (!hasGoogleMapsKey()) return Promise.resolve(false);
+  if (window.google?.maps) return Promise.resolve(true);
+  if (state.googleMapsReady) return state.googleMapsReady;
+
+  state.googleMapsReady = new Promise((resolve, reject) => {
+    window.__meditrackGoogleMapsReady = () => resolve(true);
+    const script = document.createElement("script");
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_API_KEY)}&callback=__meditrackGoogleMapsReady`;
+    script.async = true;
+    script.defer = true;
+    script.onerror = () => reject(new Error("No se pudo cargar Google Maps"));
+    document.head.appendChild(script);
+  });
+
+  return state.googleMapsReady;
+}
+
+async function ensureGoogleMap() {
+  const ready = await loadGoogleMapsScript();
+  if (!ready) return false;
+
+  const currentCenter = center();
+  if (!state.googleMap) {
+    state.googleMap = new window.google.maps.Map(el.googleMap, {
+      center: { lat: Number(currentCenter.latitud), lng: Number(currentCenter.longitud) },
+      zoom: 15,
+      mapTypeControl: false,
+      streetViewControl: false,
+      fullscreenControl: true,
+      gestureHandling: "greedy",
+      clickableIcons: false,
+      styles: [
+        { featureType: "poi.business", stylers: [{ visibility: "off" }] },
+        { featureType: "transit.station", stylers: [{ visibility: "off" }] }
+      ]
+    });
+    state.googleInfoWindow = new window.google.maps.InfoWindow();
+  }
+
+  if (!state.googleMapListenersBound) {
+    state.googleMap.addListener("idle", () => renderGoogleMapLabels());
+    state.googleMapListenersBound = true;
+  }
+
+  return true;
+}
+
+function clearGoogleMapMarkers() {
+  state.googleMapMarkers.forEach((marker) => marker.setMap(null));
+  state.googleMapMarkers = [];
+  state.googleMapLabels = [];
+  el.markers.innerHTML = "";
+}
+
+function googleMarkerContent(item) {
+  const title = storeLabel(item);
+  const address = cleanAddress(item?.direccion);
+  return `
+    <div style="min-width:180px;font-family:Poppins,Arial,sans-serif;">
+      <strong style="display:block;margin-bottom:6px;color:#15213b;">${escapeHtml(title)}</strong>
+      <span style="display:block;color:#5c6b85;line-height:1.45;">${escapeHtml(address)}</span>
+    </div>
+  `;
+}
+
+function offsetCoordinates(latitud, longitud, angleDegrees, distanceMeters = 6) {
+  const latitudeOffset = (distanceMeters / 111320) * Math.cos((angleDegrees * Math.PI) / 180);
+  const longitudeOffset = (distanceMeters / (111320 * Math.cos((latitud * Math.PI) / 180))) * Math.sin((angleDegrees * Math.PI) / 180);
+  return {
+    lat: latitud + latitudeOffset,
+    lng: longitud + longitudeOffset,
+  };
+}
+
+function distributedMapPoints(points) {
+  return points.map((item) => ({
+    ...item,
+    __mapLat: Number(item.latitud),
+    __mapLng: Number(item.longitud),
+  }));
+}
+
+function storeMarkerIcon() {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="34" viewBox="0 0 32 46" aria-hidden="true">
+      <path d="M16 45c6.7-8.6 12.5-15.8 12.5-24.8C28.5 8.7 22.9 2 16 2S3.5 8.7 3.5 20.2C3.5 29.2 9.3 36.4 16 45Z" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
+      <circle cx="16" cy="18.5" r="9.2" fill="#ffffff"/>
+      <path d="M16 12.3v12.4M9.8 18.5h12.4" stroke="#ef4444" stroke-width="2.9" stroke-linecap="round"/>
+    </svg>
+  `;
+
+  return {
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    scaledSize: new window.google.maps.Size(24, 34),
+    anchor: new window.google.maps.Point(12, 33),
+  };
+}
+
+function currentLocationPinIcon() {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="40" viewBox="0 0 32 46" aria-hidden="true">
+      <path d="M16 45c6.7-8.6 12.5-15.8 12.5-24.8C28.5 8.7 22.9 2 16 2S3.5 8.7 3.5 20.2C3.5 29.2 9.3 36.4 16 45Z" fill="#2f73df" stroke="#ffffff" stroke-width="2.2"/>
+      <circle cx="16" cy="18.5" r="8.4" fill="#ffffff"/>
+      <circle cx="16" cy="18.5" r="3.9" fill="#2f73df"/>
+    </svg>
+  `;
+
+  return {
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    scaledSize: new window.google.maps.Size(28, 40),
+    anchor: new window.google.maps.Point(14, 39),
+  };
+}
+
+function currentLocationMarkers(mapCenter) {
+  const position = { lat: Number(mapCenter.latitud), lng: Number(mapCenter.longitud) };
+  const title = state.useExact ? "Tu ubicacion exacta" : currentAreaTitle();
+
+  if (state.useExact) {
+    return [
+      {
+        position,
+        title,
+        zIndex: 960,
+        clickable: false,
+        icon: {
+          path: window.google.maps.SymbolPath.CIRCLE,
+          fillColor: "#2f73df",
+          fillOpacity: 0.16,
+          strokeColor: "#2f73df",
+          strokeOpacity: 0.26,
+          strokeWeight: 1.5,
+          scale: 18,
+        },
+      },
+      {
+        position,
+        title,
+        zIndex: 980,
+        icon: {
+          path: window.google.maps.SymbolPath.CIRCLE,
+          fillColor: "#2f73df",
+          fillOpacity: 1,
+          strokeColor: "#ffffff",
+          strokeWeight: 4,
+          scale: 8,
+        },
+      },
+    ];
+  }
+
+  return [
+    {
+      position,
+      title,
+      zIndex: 980,
+      icon: currentLocationPinIcon(),
+    },
+  ];
+}
+
+function mercatorPoint(latitud, longitud, zoom = 15) {
+  const tileSize = 256;
+  const scale = tileSize * (2 ** zoom);
+  const sinLatitude = Math.min(Math.max(Math.sin((latitud * Math.PI) / 180), -0.9999), 0.9999);
+  return {
+    x: scale * ((longitud + 180) / 360),
+    y: scale * (0.5 - (Math.log((1 + sinLatitude) / (1 - sinLatitude)) / (4 * Math.PI)))
+  };
+}
+
+function renderGoogleMapLabels() {
+  if (!state.googleMap || !state.googleMapLabels.length) {
+    el.markers.innerHTML = "";
+    return;
+  }
+
+  const centerLatLng = state.googleMap.getCenter();
+  const zoom = state.googleMap.getZoom() || 15;
+  if (!centerLatLng) return;
+  if (zoom < 15) {
+    el.markers.innerHTML = "";
+    return;
+  }
+
+  const width = el.googleMap.clientWidth;
+  const height = el.googleMap.clientHeight;
+  const worldCenter = mercatorPoint(centerLatLng.lat(), centerLatLng.lng(), zoom);
+  const placed = [];
+
+  el.markers.innerHTML = "";
+  el.markers.style.display = "block";
+
+  state.googleMapLabels.slice(0, 10).forEach((item) => {
+    const label = mapMarkerLabel(item);
+    if (!label) return;
+
+    const world = mercatorPoint(Number(item.__mapLat ?? item.latitud), Number(item.__mapLng ?? item.longitud), zoom);
+    const pinX = world.x - worldCenter.x + (width / 2);
+    const pinY = world.y - worldCenter.y + (height / 2);
+    if (pinX < 12 || pinX > width - 12 || pinY < 12 || pinY > height - 12) return;
+
+    const estimatedWidth = Math.min(118, Math.max(56, (label.length * 5.2) + 8));
+    const labelHeight = 22;
+    const chosen = {
+      left: Math.max(8, Math.min(width - estimatedWidth - 8, pinX - (estimatedWidth / 2))),
+      top: Math.max(8, Math.min(height - labelHeight - 8, pinY - 40)),
+    };
+    const box = {
+      left: chosen.left,
+      top: chosen.top,
+      right: chosen.left + estimatedWidth,
+      bottom: chosen.top + labelHeight,
+    };
+    const overlaps = placed.some((other) =>
+      !(box.right < other.left || box.left > other.right || box.bottom < other.top || box.top > other.bottom)
+    );
+    if (overlaps) return;
+    placed.push(box);
+
+    const node = document.createElement("div");
+    node.className = "google-store-label";
+    node.textContent = label;
+    node.style.left = `${chosen.left}px`;
+    node.style.top = `${chosen.top}px`;
+    node.style.maxWidth = `${estimatedWidth}px`;
+    el.markers.appendChild(node);
+  });
+}
+
+function placeGoogleMapMarkers(points, mapCenter) {
+  clearGoogleMapMarkers();
+  const adjustedPoints = distributedMapPoints(points);
+  state.googleMapLabels = adjustedPoints;
+
+  currentLocationMarkers(mapCenter).forEach((config, index, list) => {
+    const marker = new window.google.maps.Marker({
+      map: state.googleMap,
+      ...config,
+    });
+
+    if (index === list.length - 1) {
+      marker.addListener("click", () => {
+        state.googleInfoWindow.setContent(`
+          <div style="min-width:170px;font-family:Poppins,Arial,sans-serif;">
+            <strong style="display:block;margin-bottom:6px;color:#15213b;">${state.useExact ? "Tu ubicacion exacta" : escapeHtml(currentAreaTitle())}</strong>
+            <span style="display:block;color:#5c6b85;line-height:1.45;">${state.useExact ? "Usamos este punto para mostrar las droguerias mas cercanas." : "Usamos el centro de esta ciudad para ubicar resultados cercanos."}</span>
+          </div>
+        `);
+        state.googleInfoWindow.open({ anchor: marker, map: state.googleMap });
+      });
+    }
+
+    state.googleMapMarkers.push(marker);
+  });
+
+  adjustedPoints.forEach((item, index) => {
+    const marker = new window.google.maps.Marker({
+      map: state.googleMap,
+      position: { lat: Number(item.__mapLat), lng: Number(item.__mapLng) },
+      title: storeLabel(item),
+      icon: storeMarkerIcon(),
+      zIndex: 120 - index,
+    });
+
+    marker.addListener("click", () => {
+      state.googleInfoWindow.setContent(googleMarkerContent(item));
+      state.googleInfoWindow.open({ anchor: marker, map: state.googleMap });
+    });
+
+    state.googleMapMarkers.push(marker);
+  });
+
+  renderGoogleMapLabels();
+}
+
+function fitGoogleMap(points, mapCenter) {
+  if (!points.length) {
+    state.googleMap.setCenter({ lat: Number(mapCenter.latitud), lng: Number(mapCenter.longitud) });
+    state.googleMap.setZoom(14);
+    return;
+  }
+
+  if (points.length === 1) {
+    state.googleMap.setCenter({ lat: Number(points[0].latitud), lng: Number(points[0].longitud) });
+    state.googleMap.setZoom(16);
+    return;
+  }
+
+  const bounds = new window.google.maps.LatLngBounds();
+  bounds.extend({ lat: Number(mapCenter.latitud), lng: Number(mapCenter.longitud) });
+  points.forEach((item) => bounds.extend({ lat: Number(item.latitud), lng: Number(item.longitud) }));
+  state.googleMap.fitBounds(bounds, 72);
+}
+
+async function updateGoogleMap() {
+  const ready = await ensureGoogleMap();
+  if (!ready) {
+    updateIframeMap();
+    return;
+  }
+
+  const mapCenter = center();
+  const points = mapNearbyPoints(mapCenter).filter(hasMapCoordinates);
+  el.mapFrame.classList.add("hidden");
+  el.googleMap.classList.remove("hidden");
+  el.userMarker.style.display = "none";
+  placeGoogleMapMarkers(points, mapCenter);
+  fitGoogleMap(points, mapCenter);
+}
+
+function updateIframeMap() {
   const c = center();
+  el.mapFrame.classList.remove("hidden");
+  if (el.googleMap) el.googleMap.classList.add("hidden");
   el.mapFrame.src = `https://maps.google.com/maps?q=${c.latitud},${c.longitud}&z=14&output=embed`;
   el.userMarker.textContent = state.useExact ? "Ubicacion exacta" : currentAreaTitle();
   el.markers.innerHTML = "";
+  el.markers.style.display = "none";
   el.userMarker.style.display = "none";
+}
+
+function updateMap() {
+  if (hasGoogleMapsKey()) {
+    updateGoogleMap().catch(() => updateIframeMap());
+    return;
+  }
+  updateIframeMap();
 }
 
 function resultCard(result) {
@@ -908,12 +1399,29 @@ async function loadStores() {
       longitud: c.longitud,
       radio_km: state.city.radio_busqueda_km || 10,
       limite: 30,
+      proveedor: "google",
       guardar: false,
     });
-    const response = await fetch(`${API_URL}/api/v1/droguerias/cercanas?${params}`);
-    const data = await response.json();
+    let response = await fetch(`${API_URL}/api/v1/droguerias/cercanas?${params}`);
+    let data = await response.json();
     if (!response.ok) throw new Error(data.detail || "No se pudieron cargar droguerias cercanas");
-    state.stores = data || [];
+
+    let stores = data || [];
+    if (!stores.length) {
+      const fallbackParams = new URLSearchParams({
+        latitud: c.latitud,
+        longitud: c.longitud,
+        radio_km: state.city.radio_busqueda_km || 10,
+        limite: 30,
+        guardar: true,
+      });
+      response = await fetch(`${API_URL}/api/v1/droguerias/cercanas?${fallbackParams}`);
+      data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "No se pudieron cargar droguerias cercanas");
+      stores = data || [];
+    }
+
+    state.stores = stores;
     await availableMedicinesPromise;
     el.resultMessage.textContent = state.stores.length
       ? usingExactLocation()
@@ -1561,3 +2069,7 @@ el.adminInventoryList.onclick = (event) => {
 };
 
 init();
+
+
+
+

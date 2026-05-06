@@ -1,171 +1,511 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>MediTrack MVP</title>
-    <link rel="stylesheet" href="./static/styles.css" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MediTrack</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="static/styles.css" />
   </head>
   <body>
-    <main>
-      <section id="accessStep" class="auth-screen">
-        <div class="auth-content">
-          <p class="brand">MediTrack</p>
-          <h1>Tu medicamento, mas cerca</h1>
-          <p class="lead">Consulta disponibilidad, precios y droguerias cercanas en un solo lugar.</p>
-          <div class="form-card action-card">
-            <button id="showLoginButton" type="button">Iniciar sesion</button>
-            <button id="showRegisterButton" class="secondary" type="button">Registrarse</button>
-            <button id="guestButton" class="link-button" type="button">Entrar como invitado</button>
+    <section id="accessStep" class="landing-screen">
+      <div class="landing-shell">
+        <header class="landing-header">
+          <a class="landing-brand-lockup" href="#landingHero">
+            <span class="landing-brand-mark" aria-hidden="true">
+              <img src="static/logo-option-c3.svg" alt="" />
+            </span>
+            <span>
+              <strong>MediTrack</strong>
+              <small>Consulta y ubicacion de medicamentos</small>
+            </span>
+          </a>
+
+          <nav class="landing-nav" aria-label="Navegacion principal">
+            <a class="is-active" href="#landingHero">Inicio</a>
+            <a href="#landingFeatures">Caracteristicas</a>
+            <a href="#landingBenefits">Beneficios</a>
+            <a href="#landingReports">Reportes</a>
+            <a href="#landingAbout">Sobre el sistema</a>
+          </nav>
+
+          <div class="landing-header-actions">
+            <button id="showLoginButton" class="nav-outline" type="button">
+              <svg class="button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" stroke="currentColor" stroke-width="1.9" />
+                <path d="M5 20a7 7 0 0 1 14 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+              </svg>
+              <span>Iniciar sesion</span>
+            </button>
+            <button id="showRegisterButton" class="nav-primary" type="button">
+              <svg class="button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" stroke="currentColor" stroke-width="1.9" />
+                <path d="M3 20a7 7 0 0 1 11.2-5.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                <path d="M18 9v8M14 13h8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+              </svg>
+              <span>Crear cuenta</span>
+            </button>
           </div>
-        </div>
-      </section>
-
-      <section id="loginStep" class="auth-screen hidden">
-        <div class="auth-content">
-          <p class="brand">MediTrack</p>
-          <h1>Iniciar sesion</h1>
-          <form id="loginForm" class="form-card" autocomplete="off">
-            <label for="loginEmail">Correo electronico</label>
-            <input id="loginEmail" type="email" name="meditrack_login_email" placeholder="Correo electronico" autocomplete="off" required />
-            <label for="loginPassword">Contrasena</label>
-            <input id="loginPassword" type="password" name="meditrack_login_password" placeholder="Contrasena" autocomplete="new-password" required />
-            <button type="submit">Entrar</button>
-            <button id="backFromLoginButton" class="link-button" type="button">Volver</button>
-            <p id="loginMessage" class="form-message"></p>
-          </form>
-        </div>
-      </section>
-
-      <section id="registerStep" class="auth-screen hidden">
-        <div class="auth-content">
-          <p class="brand">MediTrack</p>
-          <h1>Crear cuenta</h1>
-          <form id="registerForm" class="form-card" autocomplete="off">
-            <label for="registerName">Nombre completo</label>
-            <input id="registerName" name="meditrack_register_name" placeholder="Tu nombre" autocomplete="off" required />
-            <label for="registerEmail">Correo electronico</label>
-            <input id="registerEmail" type="email" name="meditrack_register_email" placeholder="Correo electronico" autocomplete="off" required />
-            <label for="registerPassword">Contrasena</label>
-            <input id="registerPassword" type="password" name="meditrack_register_password" placeholder="Minimo 6 caracteres" autocomplete="new-password" required />
-            <button type="submit">Registrarme</button>
-            <button id="backFromRegisterButton" class="link-button" type="button">Volver</button>
-            <p id="registerMessage" class="form-message"></p>
-          </form>
-        </div>
-      </section>
-
-      <section id="welcomeStep" class="auth-screen city-screen hidden">
-        <div class="auth-content city-modal-wrap">
-          <div class="city-modal">
-            <div class="city-modal-head">
-              <p class="brand">MediTrack</p>
-              <h1>Elige tu ciudad</h1>
-            </div>
-            <div class="city-modal-body">
-              <label for="startCitySelect">Ciudades</label>
-              <select id="startCitySelect"></select>
-              <div class="city-modal-actions">
-                <button id="continueToLocationButton" type="button">Confirmar ciudad</button>
-                <button id="allowExactLocationButton" class="secondary" type="button">Usar ubicacion exacta</button>
-              </div>
-              <p id="startLocationMessage" class="form-message">Puedes elegir una ciudad o permitir tu ubicacion para ver droguerias cercanas.</p>
-              <button id="backFromWelcomeButton" class="link-button" type="button">Volver</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="appStep" class="app-screen hidden">
-        <header class="topbar">
-          <form id="searchForm" class="search-bar">
-            <input id="medicineInput" placeholder="Buscar medicamento..." autocomplete="off" />
-            <select id="sortSelect" class="sr-only" aria-label="Ordenar resultados">
-              <option value="balanceado">Mejor opcion</option>
-              <option value="distancia">Mas cercana</option>
-              <option value="precio">Menor precio</option>
-              <option value="disponibilidad">Disponibilidad</option>
-            </select>
-            <button id="searchButton" type="submit" aria-label="Buscar">&#128269;</button>
-          </form>
-
-          <button id="cityModeButton" class="city-chip" type="button">
-            <span aria-hidden="true">&#128205;</span>
-            <strong id="topCityName">Medellin</strong>
-          </button>
-
-          <select id="citySelect" class="city-select" aria-label="Cambiar ciudad"></select>
-
-          <button id="exactModeButton" class="sr-only" type="button">Ubicacion exacta</button>
-          <p id="locationMessage" class="sr-only"></p>
         </header>
 
-        <section class="app-content">
-          <div class="map-panel">
-            <iframe id="mapFrame" title="Mapa de Google" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-            <span id="userMarker" class="user-marker">Centro</span>
-            <div id="mapMarkers"></div>
+        <section id="landingHero" class="landing-hero">
+          <div class="landing-copy">
+            <p class="landing-kicker">Consulta inteligente y ubicacion por ciudad</p>
+            <h1>Encuentra medicamentos, elige <span>mejor</span>.</h1>
+            <p class="landing-lead">
+              Consulta disponibilidad, compara precios y ubica droguerias cercanas en una experiencia clara, agil y confiable.
+            </p>
+
+            <div class="landing-cta">
+              <button class="landing-primary" type="button" data-open-panel="login">
+                <svg class="button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" stroke="currentColor" stroke-width="1.9" />
+                  <path d="M5 20a7 7 0 0 1 14 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+                <span>Iniciar sesion</span>
+              </button>
+              <button class="landing-secondary" type="button" data-open-panel="register">
+                <svg class="button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" stroke="currentColor" stroke-width="1.9" />
+                  <path d="M3 20a7 7 0 0 1 11.2-5.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                  <path d="M18 9v8M14 13h8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+                <span>Crear cuenta</span>
+              </button>
+            </div>
+
+            <div class="landing-guest-panel">
+              <div class="landing-guest-copy">
+                <strong>Prefieres explorar primero?</strong>
+                <p>Ingresa sin cuenta o revisa el recorrido rapido antes de crear tu acceso.</p>
+              </div>
+              <div class="landing-guest-actions">
+                <button id="guestButton" class="landing-ghost-button" type="button">Ingresar como invitado</button>
+                <button id="tourButton" class="landing-link-button" type="button">Ver recorrido</button>
+              </div>
+            </div>
           </div>
 
-          <section class="result-summary">
+          <div class="landing-visual">
+            <div class="hero-visual-panel">
+              <div class="hero-visual-surface">
+                <div class="hero-visual-layout">
+                  <div class="hero-media-column">
+                    <div class="hero-image-frame">
+                      <img class="hero-illustration" src="static/landing-pharmacy-hero.png" alt="Ilustracion principal de farmacia para MediTrack" />
+
+                      <div class="hero-ring-card">
+                        <div class="hero-ring">
+                          <span>94%</span>
+                        </div>
+                        <p>Cobertura por ciudad</p>
+                      </div>
+
+                      <div class="hero-metric-stack">
+                        <article class="hero-metric-card">
+                          <strong>12 sedes</strong>
+                          <span>por ciudad</span>
+                        </article>
+                        <article class="hero-metric-card">
+                          <strong>Desde $ 6.500</strong>
+                          <span>precio de referencia</span>
+                        </article>
+                        <article class="hero-metric-card">
+                          <strong>Disponible</strong>
+                          <span>inventario activo</span>
+                        </article>
+                      </div>
+
+                      <div class="hero-chip-row">
+                        <article class="hero-chip hero-chip--green">
+                          <strong>Mas cercana</strong>
+                        </article>
+                        <article class="hero-chip hero-chip--blue">
+                          <strong>Mejor precio</strong>
+                        </article>
+                        <article class="hero-chip hero-chip--yellow">
+                          <strong>Disponible hoy</strong>
+                        </article>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="landing-mini-benefits">
+            <article>
+              <span class="landing-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 3l6 2v5c0 4.2-2.6 8-6 9-3.4-1-6-4.8-6-9V5l6-2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <div>
+                <strong>Datos seguros</strong>
+                <p>Acceso protegido y trazabilidad del sistema.</p>
+              </div>
+            </article>
+
+            <article>
+              <span class="landing-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 19V9m7 10V5m7 14v-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                  <path d="M3 19h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              </span>
+              <div>
+                <strong>Reportes utiles</strong>
+                <p>Alertas y resumenes para decisiones rapidas.</p>
+              </div>
+            </article>
+
+            <article>
+              <span class="landing-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 21s7-4.5 7-11a7 7 0 1 0-14 0c0 6.5 7 11 7 11Z" stroke="currentColor" stroke-width="1.8" />
+                  <circle cx="12" cy="10" r="2.5" fill="currentColor" />
+                </svg>
+              </span>
+              <div>
+                <strong>Cobertura por ciudad</strong>
+                <p>Consulta por ciudad o ubicacion exacta.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section id="landingFeatures" class="landing-section">
+          <div class="landing-section-heading">
+            <h2>Todo lo que necesitas para una consulta mas clara y eficiente</h2>
+            <p>Funciones pensadas para encontrar medicamentos, comparar alternativas y administrar mejor la informacion disponible.</p>
+          </div>
+
+          <div class="landing-feature-grid">
+            <article class="landing-feature-card">
+              <span class="landing-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.9"/>
+                  <path d="m20 20-4.2-4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Busqueda guiada</h3>
+                <p>Encuentra medicamentos por nombre comercial o generico con resultados rapidos y faciles de comparar.</p>
+              </div>
+            </article>
+
+            <article class="landing-feature-card">
+              <span class="landing-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M4 8.5 8 5l4 3 4-3 4 3.5v10L16 15l-4 3-4-3-4 3.5v-10Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Mapa contextual</h3>
+                <p>Consulta las droguerias cercanas y comprende mejor la ubicacion segun ciudad o posicion actual.</p>
+              </div>
+            </article>
+
+            <article class="landing-feature-card">
+              <span class="landing-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M12 4v10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                  <path d="M8 14h8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                  <path d="M6 18h12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Alertas de stock</h3>
+                <p>El panel administrativo detecta quiebres de inventario y ayuda a priorizar reposiciones.</p>
+              </div>
+            </article>
+
+            <article class="landing-feature-card">
+              <span class="landing-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M7 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM17 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM4 20a4 4 0 0 1 6-3.5M14 20a4 4 0 0 1 6-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Roles y control</h3>
+                <p>Usuarios y administradores trabajan con flujos distintos sin perder claridad en la experiencia.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section id="landingBenefits" class="landing-strip">
+          <article>
+            <strong>Decisiones mas rapidas</strong>
+            <p>Encuentra la mejor opcion segun disponibilidad, precio y cercania.</p>
+          </article>
+          <article>
+            <strong>Inventario organizado</strong>
+            <p>El administrador mantiene catalogos, stock y precios en un solo lugar.</p>
+          </article>
+          <article>
+            <strong>Escalamiento sencillo</strong>
+            <p>La base actual permite crecer a integraciones externas y mapas mas avanzados.</p>
+          </article>
+        </section>
+
+        <section id="landingReports" class="landing-section landing-section--reports">
+          <div class="landing-section-heading">
+            <h2>Reportes y seguimiento operativo</h2>
+            <p>Resumenes simples para revisar disponibilidad, valor estimado del inventario y alertas de stock bajo.</p>
+          </div>
+
+          <div class="landing-report-grid">
+            <article class="landing-report-card">
+              <span class="landing-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M5 19V9m7 10V5m7 14v-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  <path d="M3 19h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Resumen por ciudad</h3>
+                <p>Consulta rapidamente cuantas droguerias estan sincronizadas y que medicamentos estan activos.</p>
+              </div>
+            </article>
+
+            <article class="landing-report-card">
+              <span class="landing-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M12 3l6 2v5c0 4.2-2.6 8-6 9-3.4-1-6-4.8-6-9V5l6-2z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Control de inventario</h3>
+                <p>Visualiza cantidades, precios y lotes desde un panel administrativo simple y centralizado.</p>
+              </div>
+            </article>
+
+            <article class="landing-report-card">
+              <span class="landing-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M12 21s7-4.5 7-11a7 7 0 1 0-14 0c0 6.5 7 11 7 11Z" stroke="currentColor" stroke-width="1.8"/>
+                  <circle cx="12" cy="10" r="2.5" fill="currentColor"/>
+                </svg>
+              </span>
+              <div>
+                <h3>Ubicacion y contexto</h3>
+                <p>Relaciona la busqueda del usuario con droguerias cercanas y una vista geografica de apoyo.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section id="landingAbout" class="landing-section landing-section--about">
+          <div class="landing-about-layout">
+            <div>
+              <h2>Una plataforma clara para buscar, comparar y decidir mejor.</h2>
+            </div>
+            <p class="landing-about-copy">
+              MediTrack integra consulta ciudadana, inventario, geolocalizacion y administracion en una sola experiencia. Su enfoque actual prioriza claridad operativa y una base estable para seguir creciendo.
+            </p>
+          </div>
+        </section>
+
+        <footer class="landing-footer">
+          <div class="landing-footer-copy">
+            <span class="landing-footer-dot" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span>MediTrack conecta ubicacion, disponibilidad e inventario en una sola vista.</span>
+          </div>
+          <span class="landing-footer-meta">MediTrack v3</span>
+        </footer>
+      </div>
+    </section>
+
+    <section id="loginStep" class="auth-screen hidden">
+      <div class="auth-content">
+        <p class="brand">MediTrack</p>
+        <h1>Iniciar sesion</h1>
+        <form id="loginForm" class="form-card" autocomplete="off">
+          <label for="loginEmail">Correo electronico</label>
+          <input id="loginEmail" type="email" name="meditrack_login_email" placeholder="Correo electronico" autocomplete="off" required />
+          <label for="loginPassword">Contrasena</label>
+          <input id="loginPassword" type="password" name="meditrack_login_password" placeholder="Contrasena" autocomplete="new-password" required />
+          <button type="submit">Entrar</button>
+          <button id="backFromLoginButton" class="link-button" type="button">Volver</button>
+          <p id="loginMessage" class="form-message"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="registerStep" class="auth-screen hidden">
+      <div class="auth-content">
+        <p class="brand">MediTrack</p>
+        <h1>Crear cuenta</h1>
+        <form id="registerForm" class="form-card" autocomplete="off">
+          <label for="registerName">Nombre completo</label>
+          <input id="registerName" name="meditrack_register_name" placeholder="Tu nombre" autocomplete="off" required />
+          <label for="registerEmail">Correo electronico</label>
+          <input id="registerEmail" type="email" name="meditrack_register_email" placeholder="Correo electronico" autocomplete="off" required />
+          <label for="registerPassword">Contrasena</label>
+          <input id="registerPassword" type="password" name="meditrack_register_password" placeholder="Minimo 6 caracteres" autocomplete="new-password" required />
+          <button type="submit">Registrarme</button>
+          <button id="backFromRegisterButton" class="link-button" type="button">Volver</button>
+          <p id="registerMessage" class="form-message"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="welcomeStep" class="auth-screen city-screen hidden">
+      <div class="auth-content city-modal-wrap">
+        <div class="city-modal">
+          <div class="city-modal-head">
+            <p class="brand">MediTrack</p>
+            <h1>Elige tu ciudad</h1>
+          </div>
+          <div class="city-modal-body">
+            <label for="startCitySelect">Ciudades</label>
+            <select id="startCitySelect"></select>
+            <p id="startLocationMessage" class="form-message"></p>
+            <div class="city-modal-actions">
+              <button id="continueToLocationButton" type="button">Confirmar ciudad</button>
+              <button id="allowExactLocationButton" class="secondary" type="button">Usar ubicacion exacta</button>
+            </div>
+            <button id="backFromWelcomeButton" class="link-button" type="button">Volver</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="locationStep" class="auth-screen hidden">
+      <div class="auth-content">
+        <p class="brand">MediTrack</p>
+        <h1>Preparando ubicacion</h1>
+        <p>Estamos conectando tu ciudad o ubicacion exacta para mostrar droguerias cercanas.</p>
+      </div>
+    </section>
+
+    <section id="appStep" class="hidden">
+      <header class="topbar">
+        <form id="searchForm">
+          <div class="search-bar">
+            <input id="medicineInput" type="search" placeholder="Buscar medicamento..." />
+            <button id="searchButton" type="submit" aria-label="Buscar">
+              <svg class="topbar-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.9"/>
+                <path d="m20 20-4.2-4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+          <select id="sortSelect" class="hidden" aria-hidden="true">
+            <option value="balanceado">Balanceado</option>
+            <option value="precio">Precio</option>
+            <option value="distancia">Distancia</option>
+          </select>
+        </form>
+
+        <button id="exactModeButton" class="city-chip" type="button">
+          <span class="topbar-icon-wrap" aria-hidden="true">
+            <svg class="topbar-icon" viewBox="0 0 24 24" fill="none">
+              <path d="M12 21s7-4.5 7-11a7 7 0 1 0-14 0c0 6.5 7 11 7 11Z" stroke="currentColor" stroke-width="1.8"/>
+              <circle cx="12" cy="10" r="2.5" fill="currentColor"/>
+            </svg>
+          </span>
+          <span id="topCityName">Medellin</span>
+        </button>
+
+        <div>
+          <select id="citySelect" class="city-select"></select>
+          <button id="cityModeButton" class="sr-only" type="button">Seleccionar ciudad</button>
+        </div>
+      </header>
+
+      <main class="app-shell">
+          <section class="map-shell">
+            <div class="map-panel">
+              <div id="googleMap" class="google-map-canvas hidden" aria-label="Mapa interactivo de MediTrack"></div>
+              <iframe id="mapFrame" title="Mapa de MediTrack" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+              <div id="mapMarkers" aria-hidden="true"></div>
+              <div id="userMarker" class="user-marker" aria-hidden="true"></div>
+            </div>
+
+          <div class="result-summary">
             <div>
               <p class="eyebrow">Resultados</p>
-              <h2 id="resultTitle">Hasta 3 droguerias recomendadas</h2>
+              <h2 id="resultTitle">Medicamentos disponibles</h2>
             </div>
-            <p id="resultMessage">Busca un medicamento para ver resultados.</p>
-          </section>
-
-          <section id="results" class="results-grid"></section>
-        </section>
-      </section>
-
-      <section id="adminStep" class="admin-screen hidden">
-        <header class="admin-header">
-          <div class="admin-header-copy">
-            <p class="brand dark">MediTrack</p>
-            <h1>Administrador</h1>
-            <p class="admin-subtitle">Gestiona medicamentos, droguerias, inventario y alertas desde un panel mas claro y facil de recorrer.</p>
+            <p id="resultMessage">Selecciona ciudad o usa tu ubicacion exacta para comenzar.</p>
           </div>
-          <button id="adminLogoutButton" class="secondary" type="button">Salir</button>
-        </header>
 
-        <section class="admin-content">
-          <section class="admin-metrics" id="adminMetrics">
-            <article class="admin-metric-card"><span>Total items</span><strong id="metricItems">--</strong></article>
-            <article class="admin-metric-card"><span>Disponibles</span><strong id="metricAvailable">--</strong></article>
-            <article class="admin-metric-card"><span>Valor inventario</span><strong id="metricValue">--</strong></article>
+          <section class="results-panel">
+            <div id="results" class="results-grid"></div>
           </section>
+        </section>
+      </main>
+    </section>
 
-          <section class="admin-grid">
-            <form id="medicineAdminForm" class="admin-card admin-card-form">
-              <div class="admin-card-intro">
-                <h2>Registrar medicamento</h2>
-                <p class="admin-card-copy">Crea la ficha base del medicamento para luego usarla en inventario y recomendaciones.</p>
-              </div>
+    <section id="adminStep" class="hidden">
+      <header class="admin-header">
+        <div class="admin-header-copy">
+          <p class="brand">MediTrack</p>
+          <h1>Panel administrativo</h1>
+          <p class="admin-subtitle">Gestiona medicamentos, droguerias, inventario y alertas desde un solo lugar.</p>
+        </div>
+        <div class="landing-header-actions">
+          <button id="refreshAdminButton" class="nav-outline" type="button">Actualizar</button>
+          <button id="adminLogoutButton" class="nav-primary" type="button">Salir</button>
+        </div>
+      </header>
+
+      <main class="admin-shell">
+        <section class="admin-metrics">
+          <article class="admin-metric-card">
+            <p class="eyebrow">Items registrados</p>
+            <strong id="metricItems">0</strong>
+          </article>
+          <article class="admin-metric-card">
+            <p class="eyebrow">Disponibles</p>
+            <strong id="metricAvailable">0</strong>
+          </article>
+          <article class="admin-metric-card">
+            <p class="eyebrow">Valor estimado</p>
+            <strong id="metricValue">$ 0</strong>
+          </article>
+        </section>
+
+        <section class="admin-grid">
+          <article class="admin-card">
+            <div class="admin-card-intro">
+              <h2>Registrar medicamento</h2>
+              <p class="admin-card-copy">Crea nuevos medicamentos con sus datos principales para usarlos en inventario.</p>
+            </div>
+            <form id="medicineAdminForm" class="admin-card-form">
               <div class="admin-form-grid">
-                <div class="admin-field admin-field--span-2">
+                <div class="admin-field">
                   <label for="adminNombreComercial">Nombre comercial</label>
-                  <input id="adminNombreComercial" placeholder="Acetaminofen 500mg" required />
+                  <input id="adminNombreComercial" required />
                 </div>
                 <div class="admin-field">
                   <label for="adminNombreGenerico">Nombre generico</label>
-                  <input id="adminNombreGenerico" placeholder="Acetaminofen" required />
+                  <input id="adminNombreGenerico" required />
                 </div>
                 <div class="admin-field">
                   <label for="adminPrincipioActivo">Principio activo</label>
-                  <input id="adminPrincipioActivo" placeholder="Acetaminofen" />
+                  <input id="adminPrincipioActivo" />
                 </div>
                 <div class="admin-field">
                   <label for="adminConcentracion">Concentracion</label>
-                  <input id="adminConcentracion" placeholder="500 mg" />
+                  <input id="adminConcentracion" />
                 </div>
                 <div class="admin-field">
                   <label for="adminForma">Forma farmaceutica</label>
-                  <input id="adminForma" placeholder="Tableta" />
+                  <input id="adminForma" />
                 </div>
-                <div class="admin-field admin-field--span-2">
+                <div class="admin-field">
                   <label for="adminLaboratorio">Laboratorio</label>
-                  <input id="adminLaboratorio" placeholder="Genfar" />
+                  <input id="adminLaboratorio" />
                 </div>
               </div>
               <div class="admin-form-actions">
@@ -173,107 +513,100 @@
                 <p id="medicineAdminMessage" class="form-message"></p>
               </div>
             </form>
+          </article>
 
-            <form id="inventoryAdminForm" class="admin-card admin-card-form">
-              <div class="admin-card-head">
-                <div class="admin-card-intro">
-                  <h2 id="inventoryFormTitle">Actualizar inventario</h2>
-                  <p class="admin-card-copy">Selecciona primero la ciudad y luego la sede para evitar errores al cargar stock.</p>
-                </div>
-                <button id="resetInventoryFormButton" class="secondary" type="button">Nuevo registro</button>
-              </div>
-              <p id="inventorySelectionHelp" class="form-message">Selecciona una drogueria y un medicamento, o toca un item del inventario para editarlo.</p>
+          <article class="admin-card">
+            <div class="admin-card-intro">
+              <h2 id="inventoryFormTitle">Actualizar inventario</h2>
+              <p id="inventorySelectionHelp" class="admin-card-copy">Primero selecciona la ciudad, luego la drogueria y el medicamento.</p>
+            </div>
+            <form id="inventoryAdminForm" class="admin-card-form">
               <div class="admin-form-grid">
-                <div class="admin-field">
+                <div class="admin-field admin-field--span-2">
                   <label for="adminStoreCitySelect">Ciudad</label>
-                  <select id="adminStoreCitySelect">
-                    <option value="">Selecciona una ciudad</option>
-                  </select>
+                  <select id="adminStoreCitySelect"></select>
                 </div>
                 <div class="admin-field">
                   <label for="adminDrogueriaId">Drogueria</label>
-                  <select id="adminDrogueriaId" required>
-                    <option value="">Selecciona una drogueria</option>
-                  </select>
+                  <select id="adminDrogueriaId"></select>
                 </div>
-                <div class="admin-field admin-field--span-2">
+                <div class="admin-field">
                   <label for="adminMedicamentoId">Medicamento</label>
-                  <select id="adminMedicamentoId" required>
-                    <option value="">Selecciona un medicamento</option>
-                  </select>
+                  <select id="adminMedicamentoId"></select>
                 </div>
                 <div class="admin-field">
                   <label for="adminCantidad">Cantidad</label>
-                  <input id="adminCantidad" type="number" min="0" placeholder="50" required />
+                  <input id="adminCantidad" type="number" min="0" />
                 </div>
                 <div class="admin-field">
                   <label for="adminPrecio">Precio</label>
-                  <input id="adminPrecio" type="number" min="0" step="0.01" placeholder="8500" />
+                  <input id="adminPrecio" type="number" min="0" step="1" />
                 </div>
                 <div class="admin-field admin-field--span-2">
                   <label for="adminLote">Lote</label>
-                  <input id="adminLote" placeholder="L-001" />
+                  <input id="adminLote" />
                 </div>
               </div>
               <div class="admin-form-actions">
-                <button type="submit">Sincronizar inventario</button>
+                <button type="submit">Guardar inventario</button>
+                <button id="resetInventoryFormButton" class="secondary" type="button">Nuevo registro</button>
                 <p id="inventoryAdminMessage" class="form-message"></p>
               </div>
             </form>
+          </article>
 
-            <section class="admin-card">
-              <div class="admin-card-head">
-                <div class="admin-card-intro">
-                  <h2 id="adminMedicineTitle">Medicamentos</h2>
-                  <p class="admin-card-copy">Filtra, revisa y usa los medicamentos mas rapido en el formulario de inventario.</p>
-                </div>
-                <button id="refreshAdminButton" class="secondary" type="button">Actualizar</button>
+          <article class="admin-card admin-span-2">
+            <div class="admin-card-head admin-card-head--stacked">
+              <div>
+                <h2 id="adminStoreTitle">Droguerias disponibles</h2>
+                <p class="admin-card-copy">Sincroniza por ciudad, corrige nombres visibles y reutiliza sedes dentro del inventario.</p>
               </div>
-              <input id="adminMedicineFilter" type="search" placeholder="Filtrar medicamentos" />
-              <div id="adminMedicineList" class="admin-list"></div>
-            </section>
-
-            <section class="admin-card admin-span-2">
-              <div class="admin-card-head admin-card-head--stacked">
-                <div class="admin-card-intro">
-                  <h2 id="adminStoreTitle">Droguerias disponibles</h2>
-                  <p class="admin-card-copy">Sincroniza por ciudad, corrige nombres visibles y deja solo sedes utiles para inventario y consulta.</p>
-                </div>
-                <div class="admin-toolbar">
-                  <select id="adminSyncCitySelect" aria-label="Ciudad para sincronizar"></select>
-                  <button id="syncStoresButton" class="secondary" type="button">Sincronizar ciudad</button>
-                  <button id="rebuildStoreNamesButton" class="secondary" type="button">Corregir segun direccion</button>
-                  <button id="dedupeStoresButton" class="secondary" type="button">Depurar duplicados</button>
-                </div>
+              <div class="admin-toolbar">
+                <select id="adminSyncCitySelect"></select>
+                <button id="syncStoresButton" type="button">Sincronizar ciudad</button>
+                <button id="rebuildStoreNamesButton" class="secondary" type="button">Corregir segun direccion</button>
+                <button id="dedupeStoresButton" class="secondary" type="button">Depurar duplicados</button>
               </div>
               <p id="adminStoreSyncMessage" class="form-message"></p>
               <input id="adminStoreFilter" type="search" placeholder="Filtrar droguerias" />
-              <div id="adminStoreList" class="admin-list"></div>
-            </section>
+            </div>
+            <div id="adminStoreList" class="admin-list"></div>
+          </article>
 
-            <section class="admin-card admin-span-2">
-              <div class="admin-card-head">
-                <div class="admin-card-intro">
-                  <h2>Inventario actual</h2>
-                  <p class="admin-card-copy">Edita rapidamente los registros existentes y revisa precio, stock y lote desde un solo lugar.</p>
-                </div>
-                <input id="adminInventoryFilter" type="search" placeholder="Filtrar inventario" />
+          <article class="admin-card">
+            <div class="admin-card-head">
+              <div>
+                <h2 id="adminMedicineTitle">Medicamentos</h2>
+                <p class="admin-card-copy">Selecciona un medicamento para usarlo rapidamente en el formulario de inventario.</p>
               </div>
-              <div id="adminInventoryList" class="admin-list inventory-list"></div>
-            </section>
+              <input id="adminMedicineFilter" type="search" placeholder="Filtrar medicamentos" />
+            </div>
+            <div id="adminMedicineList" class="admin-list"></div>
+          </article>
 
-            <section class="admin-card">
-              <div class="admin-card-intro">
-                <h2>Alertas de stock</h2>
-                <p class="admin-card-copy">Aqui ves los medicamentos que necesitan reposicion o una revision rapida.</p>
+          <article class="admin-card">
+            <div class="admin-card-head">
+              <div>
+                <h2>Inventario actual</h2>
+                <p class="admin-card-copy">Edita registros existentes y revisa cantidades, precios y lotes.</p>
               </div>
-              <div id="adminAlerts" class="admin-list"></div>
-            </section>
-          </section>
+              <input id="adminInventoryFilter" type="search" placeholder="Filtrar inventario" />
+            </div>
+            <div id="adminInventoryList" class="admin-list"></div>
+          </article>
+
+          <article class="admin-card admin-span-2">
+            <div class="admin-card-intro">
+              <h2>Alertas</h2>
+              <p class="admin-card-copy">Medicamentos con poco stock o registros que requieren atencion del administrador.</p>
+            </div>
+            <div id="adminAlerts" class="admin-list"></div>
+          </article>
         </section>
-      </section>
-    </main>
+      </main>
+    </section>
 
-    <script src="./static/app.js"></script>
+    <script src="static/config.js"></script>
+    <script src="static/app.js"></script>
   </body>
 </html>

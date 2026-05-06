@@ -1,4 +1,4 @@
-from typing import List, Optional
+﻿from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -27,6 +27,7 @@ from app.services.catalogo_droguerias import obtener_droguerias_curadas_ciudad, 
 from app.services.ciudades import listar_ciudades, obtener_ciudad, obtener_ciudad_cercana
 
 router = APIRouter()
+GOOGLE_NOMBRES_EXCLUIDOS = ("doctor pet", "mascota", "mascotas", "veterin")
 
 
 class SincronizarColombiaSolicitud(BaseModel):
@@ -82,8 +83,12 @@ def _obtener_lugares_guardados_cercanos(db: Session, latitud: float, longitud: f
             {
                 "id": drogueria.id,
                 "place_id": drogueria.place_id,
-                "nombre": drogueria.nombre_mostrar or drogueria.nombre,
-                "direccion": drogueria.direccion,
+                "nombre": drogueria.nombre_confirmado or drogueria.nombre_mostrar or drogueria.nombre,
+                "nombre_mostrar": drogueria.nombre_confirmado or drogueria.nombre_mostrar,
+                "nombre_confirmado": drogueria.nombre_confirmado,
+                "direccion": drogueria.direccion_confirmada or drogueria.direccion,
+                "direccion_confirmada": drogueria.direccion_confirmada,
+                "estado_revision": drogueria.estado_revision,
                 "telefono": drogueria.telefono,
                 "latitud": str(droga_lat),
                 "longitud": str(droga_lon),
@@ -94,8 +99,123 @@ def _obtener_lugares_guardados_cercanos(db: Session, latitud: float, longitud: f
         if es_lugar_identificable(lugar):
             lugares.append(lugar)
 
+    lugares = _filtrar_lugares_clonados(lugares, latitud, longitud)
     lugares.sort(key=lambda item: item["distancia_km"])
     return lugares[:limite]
+
+
+def _filtrar_lugares_clonados(lugares: list[dict], latitud: float, longitud: float):
+    grupos: dict[tuple, list[dict]] = {}
+    for lugar in lugares:
+        try:
+            clave = (round(float(lugar["latitud"]), 5), round(float(lugar["longitud"]), 5))
+        except (TypeError, ValueError, KeyError):
+            continue
+        grupos.setdefault(clave, []).append(lugar)
+
+    filtrados = []
+    for grupo in grupos.values():
+        if len(grupo) >= 3:
+            todos_curados = all((item.get("fuente") or "").strip().lower() == "catalogo-curado" for item in grupo)
+            distancia_centro = all(
+                buscador_droguerias.calcular_distancia(
+                    latitud,
+                    longitud,
+                    float(item["latitud"]),
+                    float(item["longitud"]),
+                ) <= 0.03
+                for item in grupo
+            )
+            if todos_curados and distancia_centro:
+                continue
+        filtrados.extend(grupo)
+
+    return filtrados if filtrados else lugares
+
+
+async def _sincronizar_catalogo_curado_si_aplica(db: Session, ciudad: Optional[dict], limite: int):
+    if not ciudad or not tiene_catalogo_curado(ciudad["slug"]):
+        return
+
+    lugares_curados = await obtener_droguerias_curadas_ciudad(
+        ciudad,
+        buscador_droguerias,
+        max(limite, 25),
+    )
+    for lugar in lugares_curados:
+        obtener_o_crear_desde_lugar(db, lugar)
+
+
+async def _obtener_catalogo_curado_cercano(
+    db: Session,
+    ciudad: Optional[dict],
+    latitud: float,
+    longitud: float,
+    radio_km: float,
+    limite: int,
+    guardar: bool,
+):
+    if not ciudad or not tiene_catalogo_curado(ciudad["slug"]):
+        return []
+
+    lugares_curados = await obtener_droguerias_curadas_ciudad(
+        ciudad,
+        buscador_droguerias,
+        max(limite * 2, 25),
+    )
+
+    resultados = []
+    for lugar in lugares_curados:
+        try:
+            lugar_lat = float(lugar["latitud"]) if lugar.get("latitud") is not None else None
+            lugar_lon = float(lugar["longitud"]) if lugar.get("longitud") is not None else None
+        except (TypeError, ValueError, KeyError):
+            lugar_lat = None
+            lugar_lon = None
+
+        if lugar_lat is None or lugar_lon is None:
+            continue
+
+        distancia = buscador_droguerias.calcular_distancia(latitud, longitud, lugar_lat, lugar_lon)
+        if distancia > radio_km:
+            continue
+
+        lugar_actualizado = {
+            **lugar,
+            "latitud": str(lugar_lat),
+            "longitud": str(lugar_lon),
+            "distancia_km": round(distancia, 2),
+        }
+        lugar_normalizado = normalizar_lugar(lugar_actualizado)
+        if not es_lugar_identificable(lugar_normalizado):
+            continue
+
+        if guardar:
+            drogueria = obtener_o_crear_desde_lugar(db, lugar_normalizado)
+            resultados.append(
+                normalizar_lugar(
+                    {
+                        "id": drogueria.id,
+                        "place_id": drogueria.place_id,
+                        "nombre": drogueria.nombre_confirmado or drogueria.nombre_mostrar or drogueria.nombre,
+                        "nombre_mostrar": drogueria.nombre_confirmado or drogueria.nombre_mostrar,
+                        "nombre_confirmado": drogueria.nombre_confirmado,
+                        "direccion": drogueria.direccion_confirmada or drogueria.direccion,
+                        "direccion_confirmada": drogueria.direccion_confirmada,
+                        "estado_revision": drogueria.estado_revision,
+                        "telefono": drogueria.telefono,
+                        "latitud": drogueria.latitud,
+                        "longitud": drogueria.longitud,
+                        "distancia_km": round(distancia, 2),
+                        "fuente": drogueria.fuente or "catalogo-curado",
+                    }
+                )
+            )
+        else:
+            resultados.append(lugar_normalizado)
+
+    resultados.sort(key=lambda item: item["distancia_km"])
+    return resultados[:limite]
 
 
 @router.get("/", response_model=List[DrogueriaRespuesta])
@@ -115,7 +235,57 @@ async def buscar_cercanas(
 ):
     proveedor_efectivo = (proveedor or configuracion.PROVEEDOR_GEOCODIFICACION).lower().strip()
     ciudad_cercana = obtener_ciudad_cercana(latitud, longitud)
-    lugares = _obtener_lugares_guardados_cercanos(db, latitud, longitud, radio_km, limite)
+
+    if proveedor_efectivo == "google":
+        lugares_google = await buscador_droguerias.buscar_farmacias_cercanas(
+            latitud,
+            longitud,
+            radio_km,
+            limite,
+            "google",
+        )
+        respuesta_google = []
+        vistos_google = set()
+        for lugar in lugares_google:
+            lugar_normalizado = normalizar_lugar(lugar)
+            nombre_limpio = (lugar_normalizado.get("nombre") or "").lower()
+            if any(fragmento in nombre_limpio for fragmento in GOOGLE_NOMBRES_EXCLUIDOS):
+                continue
+            place_id = lugar_normalizado.get("place_id")
+            if not place_id or place_id in vistos_google:
+                continue
+            vistos_google.add(place_id)
+            respuesta_google.append(DrogueriaRespuesta(
+                id=0,
+                place_id=place_id,
+                nombre=lugar_normalizado["nombre"],
+                nombre_mostrar=lugar_normalizado.get("nombre_mostrar"),
+                direccion=lugar_normalizado["direccion"],
+                latitud=lugar_normalizado["latitud"],
+                longitud=lugar_normalizado["longitud"],
+                fuente="google",
+                distancia_km=lugar_normalizado["distancia_km"],
+            ))
+        if respuesta_google:
+            return respuesta_google
+
+    lugares = []
+    if proveedor_efectivo != "google":
+        lugares = await _obtener_catalogo_curado_cercano(
+            db,
+            ciudad_cercana,
+            latitud,
+            longitud,
+            radio_km,
+            limite,
+            guardar,
+        )
+
+    if not lugares:
+        if guardar:
+            await _sincronizar_catalogo_curado_si_aplica(db, ciudad_cercana, limite)
+
+        lugares = _obtener_lugares_guardados_cercanos(db, latitud, longitud, radio_km, limite)
 
     if not lugares and proveedor_efectivo != "google" and ciudad_cercana and tiene_catalogo_curado(ciudad_cercana["slug"]):
         lugares = await obtener_droguerias_curadas_ciudad(ciudad_cercana, buscador_droguerias, limite)
@@ -299,3 +469,5 @@ def actualizar(
     if not drogueria:
         raise HTTPException(status_code=404, detail="Drogueria no encontrada")
     return drogueria
+
+

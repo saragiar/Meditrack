@@ -23,7 +23,19 @@ try:
         ))
         conexion.execute(text(
             "ALTER TABLE droguerias_referencia "
+            "ADD COLUMN IF NOT EXISTS nombre_confirmado VARCHAR(255)"
+        ))
+        conexion.execute(text(
+            "ALTER TABLE droguerias_referencia "
             "ADD COLUMN IF NOT EXISTS ubicacion geometry(Point, 4326)"
+        ))
+        conexion.execute(text(
+            "ALTER TABLE droguerias_referencia "
+            "ADD COLUMN IF NOT EXISTS direccion_confirmada VARCHAR(255)"
+        ))
+        conexion.execute(text(
+            "ALTER TABLE droguerias_referencia "
+            "ADD COLUMN IF NOT EXISTS estado_revision VARCHAR(20) DEFAULT 'pendiente'"
         ))
         conexion.execute(text(
             "CREATE INDEX IF NOT EXISTS idx_droguerias_referencia_ubicacion "

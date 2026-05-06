@@ -36,6 +36,9 @@ NOMBRES_GENERICOS = {
 
 TOKENS_IRRELEVANTES = {
     "osm",
+    "node",
+    "way",
+    "relation",
     "farm",
     "pharmacy",
     "drugstore",
@@ -300,7 +303,10 @@ def crear_drogueria(db: Session, datos: DrogueriaCrear):
         place_id=datos_normalizados["place_id"],
         nombre=datos_normalizados["nombre"],
         nombre_mostrar=datos_normalizados.get("nombre_mostrar"),
+        nombre_confirmado=datos_normalizados.get("nombre_confirmado"),
         direccion=datos_normalizados["direccion"],
+        direccion_confirmada=datos_normalizados.get("direccion_confirmada"),
+        estado_revision=datos_normalizados.get("estado_revision") or "pendiente",
         telefono=datos_normalizados.get("telefono"),
         latitud=str(datos_normalizados["latitud"]) if datos_normalizados.get("latitud") is not None else None,
         longitud=str(datos_normalizados["longitud"]) if datos_normalizados.get("longitud") is not None else None,
@@ -325,6 +331,11 @@ def actualizar_drogueria(db: Session, drogueria_id: int, datos: DrogueriaActuali
         elif campo != "ubicacion":
             setattr(drogueria, campo, valor)
 
+    if cambios.get("nombre_confirmado") or cambios.get("direccion_confirmada"):
+        drogueria.estado_revision = cambios.get("estado_revision") or "confirmada"
+    elif cambios.get("estado_revision"):
+        drogueria.estado_revision = cambios["estado_revision"]
+
     normalizar_drogueria_modelo(drogueria)
 
     latitud = float(drogueria.latitud) if drogueria.latitud else None
@@ -341,6 +352,11 @@ def obtener_o_crear_desde_lugar(db: Session, lugar: dict):
     drogueria = obtener_drogueria_por_place_id(db, lugar_normalizado["place_id"])
     if drogueria:
         hubo_cambios = False
+        nueva_latitud = float(lugar_normalizado["latitud"]) if lugar_normalizado.get("latitud") is not None else None
+        nueva_longitud = float(lugar_normalizado["longitud"]) if lugar_normalizado.get("longitud") is not None else None
+        actual_latitud = float(drogueria.latitud) if drogueria.latitud else None
+        actual_longitud = float(drogueria.longitud) if drogueria.longitud else None
+
         if lugar_normalizado.get("direccion") and simplificar_texto(drogueria.direccion) == "direccion por confirmar":
             drogueria.direccion = lugar_normalizado["direccion"]
             hubo_cambios = True
@@ -355,6 +371,20 @@ def obtener_o_crear_desde_lugar(db: Session, lugar: dict):
             hubo_cambios = True
         if not drogueria.telefono and lugar_normalizado.get("telefono"):
             drogueria.telefono = lugar_normalizado["telefono"]
+            hubo_cambios = True
+        if nueva_latitud is not None and nueva_longitud is not None:
+            if (
+                actual_latitud is None
+                or actual_longitud is None
+                or abs(actual_latitud - nueva_latitud) > 0.00001
+                or abs(actual_longitud - nueva_longitud) > 0.00001
+            ):
+                drogueria.latitud = str(nueva_latitud)
+                drogueria.longitud = str(nueva_longitud)
+                drogueria.ubicacion = construir_punto(nueva_longitud, nueva_latitud)
+                hubo_cambios = True
+        if lugar_normalizado.get("fuente") and drogueria.fuente != lugar_normalizado.get("fuente"):
+            drogueria.fuente = lugar_normalizado["fuente"]
             hubo_cambios = True
         if hubo_cambios or normalizar_drogueria_modelo(drogueria):
             db.commit()

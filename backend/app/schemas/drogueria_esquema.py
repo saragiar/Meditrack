@@ -7,7 +7,10 @@ class DrogueriaCrear(BaseModel):
     place_id: str
     nombre: str
     nombre_mostrar: Optional[str] = None
+    nombre_confirmado: Optional[str] = None
     direccion: str
+    direccion_confirmada: Optional[str] = None
+    estado_revision: Optional[str] = "pendiente"
     telefono: Optional[str] = None
     latitud: Optional[float] = None
     longitud: Optional[float] = None
@@ -17,7 +20,10 @@ class DrogueriaCrear(BaseModel):
 class DrogueriaActualizar(BaseModel):
     nombre: Optional[str] = None
     nombre_mostrar: Optional[str] = None
+    nombre_confirmado: Optional[str] = None
     direccion: Optional[str] = None
+    direccion_confirmada: Optional[str] = None
+    estado_revision: Optional[str] = None
     telefono: Optional[str] = None
     latitud: Optional[float] = None
     longitud: Optional[float] = None
@@ -29,7 +35,10 @@ class DrogueriaRespuesta(BaseModel):
     place_id: str
     nombre: str
     nombre_mostrar: Optional[str] = None
+    nombre_confirmado: Optional[str] = None
     direccion: str
+    direccion_confirmada: Optional[str] = None
+    estado_revision: Optional[str] = None
     telefono: Optional[str] = None
     latitud: Optional[str] = None
     longitud: Optional[str] = None

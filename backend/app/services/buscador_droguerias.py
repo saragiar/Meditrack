@@ -7,11 +7,26 @@ import httpx
 from app.config import configuracion
 
 
+TIPOS_GOOGLE_EXCLUIDOS = {
+    "pet_store",
+    "veterinary_care",
+    "store",
+}
+
+NOMBRES_GOOGLE_EXCLUIDOS = (
+    "doctor pet",
+    "mascota",
+    "mascotas",
+    "veterin",
+    "pet ",
+)
+
+
 class BuscadorDroguerias:
     def __init__(self):
         self.url_nominatim = "https://nominatim.openstreetmap.org/search"
         self.url_overpass = "https://overpass-api.de/api/interpreter"
-        self.url_google_places = "https://maps.googleapis.com/maps/api/place/nearbysearch/json"
+        self.url_google_places = "https://places.googleapis.com/v1/places:searchNearby"
         self.url_google_geocode = "https://maps.googleapis.com/maps/api/geocode/json"
         self.user_agent = "MediTrack/1.0 (contacto@meditrack.com)"
 
@@ -214,6 +229,26 @@ class BuscadorDroguerias:
 
         return ", ".join(partes) if partes else "Direccion no disponible"
 
+    def _es_resultado_google_farmacia_valido(self, lugar: Dict[str, Any]) -> bool:
+        display_name = ((lugar.get("displayName") or {}).get("text") or "").strip()
+        primary_type = str(lugar.get("primaryType") or "").strip().lower()
+        tipos = [str(tipo).strip().lower() for tipo in (lugar.get("types") or []) if str(tipo).strip()]
+        nombre_limpio = display_name.lower()
+
+        if display_name.lower().startswith("chij"):
+            return False
+        if any(fragmento in nombre_limpio for fragmento in NOMBRES_GOOGLE_EXCLUIDOS):
+            return False
+        if primary_type in TIPOS_GOOGLE_EXCLUIDOS:
+            return False
+        if any(tipo in TIPOS_GOOGLE_EXCLUIDOS for tipo in tipos):
+            return False
+        if primary_type and primary_type != "pharmacy":
+            return False
+        if "pharmacy" not in tipos and primary_type != "pharmacy":
+            return False
+        return True
+
     async def _buscar_google_places(
         self,
         latitud: float,
@@ -222,56 +257,68 @@ class BuscadorDroguerias:
         limite: int,
     ) -> List[Dict[str, Any]]:
         try:
-            farmacias = []
-            token_siguiente = None
             async with httpx.AsyncClient(timeout=15.0) as cliente:
-                while len(farmacias) < limite:
-                    parametros = {
-                        "location": f"{latitud},{longitud}",
-                        "radius": int(radio_km * 1000),
-                        "type": "pharmacy",
-                        "keyword": "drogueria farmacia",
-                        "key": configuracion.GOOGLE_MAPS_API_KEY,
-                    }
-                    if token_siguiente:
-                        await asyncio.sleep(2)
-                        parametros = {
-                            "pagetoken": token_siguiente,
-                            "key": configuracion.GOOGLE_MAPS_API_KEY,
-                        }
-
-                    respuesta = await cliente.get(self.url_google_places, params=parametros)
-                    if respuesta.status_code != 200:
-                        return farmacias[:limite]
-
-                    datos = respuesta.json()
-                    for lugar in datos.get("results", []):
-                        place_id = lugar.get("place_id")
-                        if not place_id:
-                            continue
-
-                        geometria = lugar.get("geometry", {}).get("location", {})
-                        lat_lugar = geometria.get("lat")
-                        lon_lugar = geometria.get("lng")
-                        if lat_lugar is None or lon_lugar is None:
-                            continue
-
-                        distancia = self.calcular_distancia(latitud, longitud, lat_lugar, lon_lugar)
-                        farmacias.append(
-                            {
-                                "place_id": place_id,
-                                "nombre": lugar.get("name", "Drogueria"),
-                                "direccion": lugar.get("vicinity", "Direccion no disponible"),
-                                "latitud": str(lat_lugar),
-                                "longitud": str(lon_lugar),
-                                "distancia_km": round(distancia, 2),
-                                "fuente": "google",
+                respuesta = await cliente.post(
+                    self.url_google_places,
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Goog-Api-Key": configuracion.GOOGLE_MAPS_API_KEY,
+                        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types",
+                    },
+                    json={
+                        "includedPrimaryTypes": ["pharmacy"],
+                        "maxResultCount": min(max(limite, 1), 20),
+                        "rankPreference": "DISTANCE",
+                        "locationRestriction": {
+                            "circle": {
+                                "center": {
+                                    "latitude": latitud,
+                                    "longitude": longitud,
+                                },
+                                "radius": float(radio_km * 1000),
                             }
-                        )
+                        },
+                    },
+                )
 
-                    token_siguiente = datos.get("next_page_token")
-                    if not token_siguiente:
-                        break
+                if respuesta.status_code != 200:
+                    print(f"Error Google Places Nearby (status {respuesta.status_code}): {respuesta.text[:500]}")
+                    return []
+
+                datos = respuesta.json()
+                farmacias = []
+                for lugar in datos.get("places", []):
+                    if not self._es_resultado_google_farmacia_valido(lugar):
+                        continue
+
+                    place_id = lugar.get("id")
+                    if not place_id:
+                        continue
+
+                    geometria = lugar.get("location", {})
+                    lat_lugar = geometria.get("latitude")
+                    lon_lugar = geometria.get("longitude")
+                    if lat_lugar is None or lon_lugar is None:
+                        continue
+
+                    nombre = (
+                        (lugar.get("displayName") or {}).get("text")
+                        or lugar.get("formattedAddress")
+                        or "Drogueria"
+                    )
+                    direccion = lugar.get("formattedAddress", "Direccion no disponible")
+                    distancia = self.calcular_distancia(latitud, longitud, float(lat_lugar), float(lon_lugar))
+                    farmacias.append(
+                        {
+                            "place_id": place_id,
+                            "nombre": nombre,
+                            "direccion": direccion,
+                            "latitud": str(lat_lugar),
+                            "longitud": str(lon_lugar),
+                            "distancia_km": round(distancia, 2),
+                            "fuente": "google",
+                        }
+                    )
 
                 farmacias.sort(key=lambda item: item["distancia_km"])
                 return farmacias[:limite]
